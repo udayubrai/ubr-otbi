@@ -1,0 +1,484 @@
+-- ============================================================
+-- REPORT  : Onhand Costing (items)
+-- MODULE  : 04_plan-make-move / items
+-- TABLES  : CST_ATTR_ONHAND_VALUATIONS, CST_B_COSTED_ATTR_ONHAND_V, CST_COST_ORG_BOOKS, EGO_ITEM_EFF_B, EGP_CATEGORIES_TL, EGP_CATEGORIES_VL, EGP_CATEGORY_SETS_TL, EGP_DEFAULT_CATEGORY_SETS, EGP_ITEM_CATEGORIES, HR_ORGANIZATION_UNITS_F_TL, INV_ORG_PARAMETERS, INV_SECONDARY_INVENTORIES, XLA_MAPPING_SET_VALUES, XLA_MAPPING_SETS_VL
+-- PARAMS  : :P_COST_BOOK_ID, :P_COST_ORG_ID, :P_PERIOD_NAME
+-- VERSION : Oracle Fusion (legacy library, validate in your pod)
+-- STATUS  : LEGACY
+-- SOURCE  : 2025/new 335@2025-02-18_180013 (last saved 2025-07-28)
+-- FAMILY  : none (single query)
+-- TAGS    : onhand, costing
+-- NOTE    : e-mails, pod hosts, passcodes and account literals were redacted in this copy
+-- ============================================================
+WITH qty AS
+  (
+    SELECT
+      caov.cost_org_id
+      , caov.cost_book_id
+      , caov.val_unit_id
+      , caov.inventory_item_id
+      , caov.period_name
+      ,
+      CASE
+        caov.cost_method_code
+      WHEN
+        'STANDARD'
+      THEN
+        caov.standard_cost
+      WHEN
+        'PERPETUAL_AVERAGE'
+      THEN
+        caov.perp_average_cost
+      WHEN
+        'ACTUAL'
+      THEN
+        caov.vu_unit_cost
+      WHEN
+        'PERIODIC_AVERAGE'
+      THEN
+        caov.periodic_avg_cost
+      ELSE
+        NULL
+      END total_unit_cost
+      ,
+      CASE
+        nvl(caov1.cost_method_code,'NULL')
+      WHEN
+        'STANDARD'
+      THEN
+        caov1.standard_cost
+      WHEN
+        'PERPETUAL_AVERAGE'
+      THEN
+        caov1.perp_average_cost
+      WHEN
+        'ACTUAL'
+      THEN
+        caov1.vu_unit_cost
+      WHEN
+        'PERIODIC_AVERAGE'
+      THEN
+        caov1.periodic_avg_cost
+      WHEN
+        'NULL'
+      THEN
+        0
+      ELSE
+        NULL
+      END prior_per_total_unit_cost
+                                  , MAX(caov.inventory_org_id) inventory_org_id
+                                  , MAX(caov.uom_code) uom_code
+                                  , SUM(caov.quantity_onhand) quantity_onhand
+                                  , SUM(caov.starting_quantity) starting_quantity
+                                  , SUM(caov.new_receipt_quantity) new_receipt_quantity
+                                  , SUM(caov.new_issue_quantity) new_issue_quantity
+                                  , SUM(caov.quantity_onhand * DECODE(caov.cost_method_code
+                                  , 'PERPETUAL_AVERAGE', caov.perp_average_cost
+          , 'ACTUAL'              , caov.vu_unit_cost
+            , 'STANDARD'          , caov.standard_cost
+              , 'PERIODIC_AVERAGE', caov.PERIODIC_AVG_COST)) AS current_period_inv_val
+      , SUM(caov1.quantity_onhand * DECODE(caov1.cost_method_code
+                                  , 'PERPETUAL_AVERAGE', caov1.perp_average_cost
+          , 'ACTUAL'              , caov1.vu_unit_cost
+            , 'STANDARD'          , caov1.standard_cost
+              , 'PERIODIC_AVERAGE', caov1.PERIODIC_AVG_COST)) AS prior_period_inv_val
+      , SUM(caov.quantity_onhand * DECODE(caov.cost_method_code
+                                  , 'PERPETUAL_AVERAGE', caov.perp_average_cost
+          , 'ACTUAL'              , caov.vu_unit_cost
+            , 'STANDARD'          , caov.standard_cost
+              , 'PERIODIC_AVERAGE', caov.PERIODIC_AVG_COST) - NVL(caov1.quantity_onhand * DECODE(caov1.cost_method_code
+        , 'PERPETUAL_AVERAGE'     , caov1.perp_average_cost
+          , 'ACTUAL'              , caov1.vu_unit_cost
+            , 'STANDARD'          , caov1.standard_cost
+              , 'PERIODIC_AVERAGE', caov1.PERIODIC_AVG_COST), 0)) AS net_activity
+      , SUM((caov.amount      + caov.writeoff_amount )-(NVL(caov1.amount + caov1.writeoff_amount,0))) costed_amount
+      , SUM((caov.acctd_amount+caov.acctd_writeoff_amount)-NVL((caov1.acctd_amount+caov1.acctd_writeoff_amount),0)) acctd_amount
+      , SUM(((( caov.amount   + caov.writeoff_amount ) - NVL((caov1.amount + caov1.writeoff_amount), 0)) - (( caov.acctd_amount + caov.acctd_writeoff_amount + caov.excl_from_acctg_amount + caov.excl_from_acctg_wo_amount) - NVL((caov1.acctd_amount + caov1.acctd_writeoff_amount + caov1.excl_from_acctg_amount + caov1.excl_from_acctg_wo_amount), 0)))) AS unacctd_amount
+    FROM
+      cst_attr_onhand_valuations caov
+      , cst_attr_onhand_valuations caov1
+    WHERE
+      caov.cost_org_id =:p_cost_org_id
+    AND caov.cost_book_id =:p_cost_book_id
+    AND caov.period_name =:p_period_name
+    AND caov.prior_valuation_id = caov1.valuation_id (+)
+    AND caov.cost_org_id        = caov1.cost_org_id ( +)
+    AND caov.cost_book_id       = caov1.cost_book_id (+)
+    GROUP BY
+      caov.cost_org_id
+      , caov.cost_book_id
+      , caov.val_unit_id
+      , caov.inventory_item_id
+      , caov.period_name
+      ,
+      CASE
+        caov.cost_method_code
+      WHEN
+        'STANDARD'
+      THEN
+        caov.standard_cost
+      WHEN
+        'PERPETUAL_AVERAGE'
+      THEN
+        caov.perp_average_cost
+      WHEN
+        'ACTUAL'
+      THEN
+        caov.vu_unit_cost
+      WHEN
+        'PERIODIC_AVERAGE'
+      THEN
+        caov.periodic_avg_cost
+      ELSE
+        NULL
+      END
+      ,
+      CASE
+        nvl(caov1.cost_method_code,'NULL')
+      WHEN
+        'STANDARD'
+      THEN
+        caov1.standard_cost
+      WHEN
+        'PERPETUAL_AVERAGE'
+      THEN
+        caov1.perp_average_cost
+      WHEN
+        'ACTUAL'
+      THEN
+        caov1.vu_unit_cost
+      WHEN
+        'PERIODIC_AVERAGE'
+      THEN
+        caov1.periodic_avg_cost
+      WHEN
+        'NULL'
+      THEN
+        0
+      ELSE
+        NULL
+      END )
+  ,ec AS
+  (
+    SELECT
+      eic.inventory_item_id
+      , eic.category_id
+      , eic.organization_id
+      , ecv.category_name
+      , ecv.category_code
+    FROM
+      egp_item_categories eic
+      , egp_default_category_sets edc
+      , egp_categories_vl ecv
+    WHERE
+      eic.category_set_id      = edc.category_set_id
+    AND edc.functional_area_id = 5
+    AND eic.category_id        = ecv.category_id )
+  , org AS
+  (
+    SELECT
+      /*+ materialize */
+      hou.organization_id
+      , hou.name organization_name
+    FROM
+      hr_organization_units_f_tl hou
+    WHERE
+      trunc(sysdate) BETWEEN hou.effective_start_date AND hou.effective_end_date
+    AND language = userenv('LANG') )
+  ,ITEM_EFF AS
+  (
+    SELECT
+      EFF.inventory_item_id
+      , EFF.organization_id
+      , EFF.ATTRIBUTE_CHAR1 AS COUNTRY
+    FROM
+      EGO_ITEM_EFF_B EFF
+    WHERE
+      UPPER(EFF.CONTEXT_CODE)='CMB_TARIFF_DETAILS'
+    and EFF.ACD_TYPE         ='PROD')
+  , oh_asofdate AS
+  (
+    SELECT
+      v.cost_org_id
+      , v.cost_book_id
+      , v.val_unit_id
+      , v.inventory_item_id
+      , inventory_org_id
+      -- , v.subinventory_code subinventory_code
+      --, SUM(ioqd.primary_transaction_quantity)          quantity --SR510944 Manish SR537299
+      , sum(v.quantity) quantity --SR656285 Manish Match the CST report
+      -- , v.LOCATOR_ID             ---Added by pv
+    FROM
+      --cst_costed_attr_onhand_v v
+      cst_B_costed_attr_onhand_v v
+      --INV_ONHAND_QUANTITIES_DETAIL ioqd --SR510944 Manish
+      , cst_cost_org_books ccob
+    WHERE
+      1                =1
+    and v.cost_org_id  = ccob.cost_org_id
+    and v.cost_book_id = ccob.cost_book_id
+      --and ioqd.inventory_item_id = v.inventory_item_id
+      --and ioqd.ORGANIZATION_ID = v.inventory_org_id
+      --AND (ioqd.LOCATOR_ID = V.LOCATOR_ID OR COALESCE(ioqd.LOCATOR_ID , V.LOCATOR_ID) IS NULL) --SR510944 Manish
+      --AND v.subinventory_code = ioqd.subinventory_code
+    and ccob.primary_book_flag = 'Y'
+    and sysdate between nvl(ccob.from_date,sysdate)
+    and nvl(ccob.to_date,sysdate)
+      -- and trunc(nvl(:p_as_of_date,SYSDATE)) BETWEEN v.snapshot_date AND (v.eff_to_date - 1)
+    and SYSDATE BETWEEN v.snapshot_date AND (
+        v.eff_to_date - 1 )
+    GROUP BY
+      v.cost_org_id
+      , v.cost_book_id
+      , v.val_unit_id
+      , v.inventory_item_id
+      , v.inventory_org_id
+    -- , v.subinventory_code
+    -- , v.LOCATOR_ID ---Added by pv
+  )
+  , cstmap
+  /* Deterive code combinations defined at each xla mapping rule. Derive correct values for consistency as for each rule input is either ID (cohu custom ) or code (Oracle seeded). */
+  as
+  (
+    select
+      xmsv.mapping_set_id xmsv_set_id
+      , xmsv.mapping_set_code xmsv_set_code
+      , xmpsv.INPUT_VALUE_CONSTANT1
+      , xmpsv.INPUT_VALUE_CONSTANT2
+      , xmsv.NUM_INPUTS num_inputs
+      ,
+      CASE
+      WHEN
+        xmsv.mapping_set_code = 'CST_INVENTORY_VALUATION'
+      THEN
+        (
+          select
+            to_char(iop.organization_id)
+          from
+            inv_org_parameters iop
+          where
+            iop.organization_code = xmpsv.INPUT_VALUE_CONSTANT1 )
+      ELSE
+        CASE
+          INPUT_VALUE_CONSTANT1
+        when
+          null
+        then
+          null
+        ELSE
+          INPUT_VALUE_CONSTANT1
+        END
+      END inventory_org_id
+      ,
+      CASE
+        xmsv.mapping_set_code
+      WHEN
+        'COHUEXPSUB'
+      THEN
+        (
+          select
+            iop.organization_code
+          from
+            inv_org_parameters iop
+          where
+            to_char(iop.organization_id) = xmpsv.INPUT_VALUE_CONSTANT1 )
+      ELSE
+        CASE
+          INPUT_VALUE_CONSTANT1
+        when
+          null
+        then
+          null
+        ELSE
+          INPUT_VALUE_CONSTANT1
+        END
+      END inventory_org_code
+      , xmpsv.INPUT_VALUE_CONSTANT2 subinventory_code
+      , xmpsv.VALUE_CODE_COMBINATION_ID code_combination_id
+    from
+      XLA_MAPPING_SET_VALUES xmpsv
+      , xla_mapping_sets_vl xmsv
+    where
+      1=1
+    and xmsv.mapping_set_code in ('CST_INVENTORY_VALUATION' )
+    and xmsv.mapping_set_code = xmpsv.mapping_set_code )
+  , invasstexp
+  /* determine xla mapping set based certain values like subinventory type and asset or expense subinventory */
+  as
+  (
+    select
+      iop.organization_code
+      , to_char(iop.organization_id) inventory_org_id
+      , isi.secondary_inventory_name subinventory_code
+      , isi.asset_inventory
+      /*  COHU specific cost validation
+      All EXPESNE subinventoires are validated at subinventory level
+      All ASSET subinventoires are validated at inventory org level except 61 series which is at subinventory level
+      */
+      ,
+      CASE
+      WHEN
+        isi.SUBINVENTORY_TYPE=1
+      THEN
+        'CST_INVENTORY_VALUATION'
+      END mapping_set_code
+      /* when
+      '2'
+      then
+      'CST_RECEIVING_INSPECTION' -- Receiving type
+      when
+      '1'
+      then -- Storage type
+      CASE
+      isi.asset_inventory
+      when
+      2
+      then
+      'COHUEXPSUB'
+      when
+      1
+      then
+      'CST_INVENTORY_VALUATION'
+      END
+      END mapping_set_code */
+    from
+      inv_org_parameters iop
+      , inv_secondary_inventories isi
+    where
+      1                     =1
+    and iop.organization_id = isi.organization_id)
+  , mapper
+  /* Derive mapper which can be directly used in main report.
+  Mapping rule values may have wild card (*) or specific values or combination of them.  Different logic derived to segregate them
+  (1)  Union1 derives all those where specific values are defined
+  (2)  Union2 derives all those where  only wild card (*) defined
+  (3)  Union3 derives all those where combinaiton of wild card(*) and specific values deifned
+  (e.g. for Union3  Out of 9 subinventories, 3 have specific values but remaining 6 have to be derived based on wild card definition
+  */
+  as
+  (
+    select
+      invasstexp.inventory_org_id inventory_org_id
+      , invasstexp.organization_code organization_code
+      -- , invasstexp.subinventory_code subinventory_code
+      , cstmap.inventory_org_id m_inventory_org_id
+      , cstmap.inventory_org_code m_organization_code
+      , cstmap.subinventory_code m_subinventory_code
+      , invasstexp.mapping_set_code mapping_set_code
+      , cstmap.INPUT_VALUE_CONSTANT1
+      , cstmap.INPUT_VALUE_CONSTANT2
+      , cstmap.Code_combination_id
+    from
+      invasstexp invasstexp
+      , cstmap cstmap
+    where
+      1                              =1
+    and invasstexp.inventory_org_id  = cstmap.inventory_org_id
+    and invasstexp.subinventory_code = cstmap.subinventory_code
+    and invasstexp.mapping_set_code  = cstmap.xmsv_set_code
+    
+    UNION
+    
+    select
+      invasstexp.inventory_org_id inventory_org_id
+      , invasstexp.organization_code organization_code
+      -- , invasstexp.subinventory_code subinventory_code
+      , cstmap.inventory_org_id m_inventory_org_id
+      , cstmap.inventory_org_code m_organization_code
+      , cstmap.subinventory_code m_subinventory_code
+      , invasstexp.mapping_set_code mapping_set_code
+      , cstmap.INPUT_VALUE_CONSTANT1
+      , cstmap.INPUT_VALUE_CONSTANT2
+      , cstmap.Code_combination_id
+    from
+      invasstexp invasstexp
+      , cstmap cstmap
+    where
+      1                              =1
+    and invasstexp.inventory_org_id  = cstmap.inventory_org_id
+    and invasstexp.mapping_set_code  = cstmap.xmsv_set_code
+    and cstmap.INPUT_VALUE_CONSTANT2 = '*'
+      /* include only wild card record and there should not be any other specific values defined for given mapping set code and input value constant1 (inv org)*/
+    and 0 =
+      (
+        select
+          nvl(count(*),0)
+        from
+          XLA_MAPPING_SET_VALUES xmsv2
+        where
+          1                             =1
+        and xmsv2.mapping_set_code      = invasstexp.mapping_set_code
+        and xmsv2.INPUT_VALUE_CONSTANT1 = invasstexp.organization_code
+        and xmsv2.INPUT_VALUE_CONSTANT2 != '*' )
+    
+    UNION
+    
+    select
+      invasstexp.inventory_org_id inventory_org_id
+      , invasstexp.organization_code organization_code
+      -- , invasstexp.subinventory_code subinventory_code
+      , cstmap.inventory_org_id m_inventory_org_id
+      , cstmap.inventory_org_code m_organization_code
+      , cstmap.subinventory_code m_subinventory_code
+      , invasstexp.mapping_set_code mapping_set_code
+      , cstmap.INPUT_VALUE_CONSTANT1
+      , cstmap.INPUT_VALUE_CONSTANT2
+      , cstmap.Code_combination_id
+    from
+      invasstexp invasstexp
+      , cstmap cstmap
+    where
+      1                                                          =1
+    and invasstexp.inventory_org_id                              = cstmap.inventory_org_id(+)
+    and invasstexp.mapping_set_code                              = cstmap.xmsv_set_code(   +)
+    and cstmap.INPUT_VALUE_CONSTANT2(                         +) = '*'
+      /* Consider wild card entry as well as spcific values. Exclude all those which are derived in UNION1 */
+    and 0 !=
+      (
+        select
+          nvl(count(*),0)
+        from
+          XLA_MAPPING_SET_VALUES xmsv2
+        where
+          1                             =1
+        and xmsv2.mapping_set_code      = invasstexp.mapping_set_code
+        and xmsv2.INPUT_VALUE_CONSTANT1 = invasstexp.organization_code
+        and xmsv2.INPUT_VALUE_CONSTANT2 != '*' )
+    and invasstexp.subinventory_code not in
+      (
+        select
+          INPUT_VALUE_CONSTANT2
+        from
+          XLA_MAPPING_SET_VALUES xmsv2
+        where
+          1                             =1
+        and xmsv2.mapping_set_code      = invasstexp.mapping_set_code
+        and xmsv2.INPUT_VALUE_CONSTANT1 = invasstexp.organization_code
+        and xmsv2.INPUT_VALUE_CONSTANT2 != '*' ) ) -----
+  -----
+  ,Item_category as
+  (
+    SELECT
+      ect.category_name
+      ,ECT.DESCRIPTION
+      ,eic.inventory_item_id
+      ,eic.organization_id
+    FROM
+      egp_item_categories eic
+      , egp_categories_tl ect
+      , egp_category_sets_tl ecs
+      -- EGP_SYSTEM_ITEMS_VL item
+    WHERE
+      1 = 1
+      -- AND item.inventory_item_id = eic.inventory_item_id
+      -- AND item.organization_id =   eic.organization_id
+    AND ect.category_id       = eic.category_id
+    AND eic.category_set_id   = ecs.category_set_id
+    AND ecs.category_set_name = 'Inventory Catalog'
+    AND ect.language          = 'US'
+    AND ecs.language          = 'US'
+    -- AND ROWNUM = 1
+  )
+  SELECT * FROM mapper where code_combination_id=300000004960645
+
+-- 300000004960645

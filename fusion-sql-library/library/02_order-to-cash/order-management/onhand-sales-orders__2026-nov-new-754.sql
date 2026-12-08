@@ -1,0 +1,204 @@
+-- ============================================================
+-- REPORT  : Onhand Sales Orders (order-management)
+-- MODULE  : 02_order-to-cash / order-management
+-- TABLES  : DOO_FULFILL_LINES_ALL, DOO_HEADERS_ALL, DOO_HEADERS_EFF_B, DOO_LINES_ALL, DOO_ORDER_ADDRESSES, DOO_STATUSES_VL, EGP_SYSTEM_ITEMS_V, FND_LOOKUP_VALUES_TL, HZ_CUST_ACCT_SITES_ALL, HZ_CUST_SITE_USES_ALL, HZ_LOCATIONS, HZ_PARTY_SITES, INV_ONHAND_QUANTITIES_DETAIL, INV_ORG_PARAMETERS, INV_RESERVATIONS_DEMAND_V, MSC_PARAMETERS, MSC_SUPPLIES, MSC_SYSTEM_ITEMS
+-- PARAMS  : :P_ITEM, :P_ORG_NAME, :P_SCHEDULE_SHIP_DATE_FROM, :P_SCHEDULE_SHIP_DATE_TO
+-- VERSION : Oracle Fusion (legacy library, validate in your pod)
+-- STATUS  : LEGACY
+-- SOURCE  : 2026/Nov/new 754.sql (last saved 2026-11-25)
+-- FAMILY  : none (single query)
+-- TAGS    : onhand, sales-orders
+-- NOTE    : e-mails, pod hosts, passcodes and account literals were redacted in this copy
+-- ============================================================
+/**===*====*
+|                             Critical Order by Item Report                                         |
+|---------------------------------------------------------------------------------------------------|
+|                                MODIFICATION LOG                                         		 |
+|---------------------------------------------------------------------------------------------------|
+|   Date         		|   Author          |   Description                    						 |
+|--------------------- |------------------ |--------------------------------------------------------|
+| 02 Apr 2026    		| Sravanthi        | Creation of the report as per the initial discussion	 |
+*===*====*
+*/
+WITH onhand AS
+     (
+              SELECT
+                       inventory_item_id
+                     , organization_id
+                     , SUM(nvl(PRIMARY_TRANSACTION_QUANTITY , 0)) onhand_qty
+              FROM     inv_onhand_quantities_detail
+              GROUP BY inventory_item_id
+                     , organization_id )
+   ,
+     -- CTE to identify valid  orders
+     valid_demand_orders AS
+     (
+                     SELECT DISTINCT
+                                     dla.header_id
+                     FROM            doo_lines_all         dla
+                                   , doo_fulfill_lines_all dfla
+                                   , doo_statuses_vl       dsv
+                     WHERE           dla.line_id     = dfla.line_id
+                     AND             dsv.status_code = dfla.status_code
+                                     -- Exclude entire order if ANY line is in Shipped status
+                     AND             dla.header_id NOT IN
+                                     (
+                                                     SELECT DISTINCT
+                                                                     dla_inner.header_id
+                                                     FROM            doo_lines_all         dla_inner
+                                                                   , doo_fulfill_lines_all dfla_inner
+                                                                   , doo_statuses_vl       dsv_inner
+                                                     WHERE           dla_inner.line_id      = dfla_inner.line_id
+                                                     AND             dsv_inner.status_code  = dfla_inner.status_code
+                                                     AND             dsv_inner.display_name = 'Shipped'
+                                                     AND             dla_inner.open_flag    = 'Y' )
+                                     -- All remaining shippable (non-cancelled) lines must be in Awaiting Shipping
+                     AND             dla.header_id NOT IN
+                                     (
+                                                     SELECT DISTINCT
+                                                                     dla_inner2.header_id
+                                                     FROM            doo_lines_all         dla_inner2
+                                                                   , doo_fulfill_lines_all dfla_inner2
+                                                                   , doo_statuses_vl       dsv_inner2
+                                                     WHERE           dla_inner2.line_id     = dfla_inner2.line_id
+                                                     AND             dsv_inner2.status_code = dfla_inner2.status_code
+                                                     AND             dla_inner2.open_flag   = 'Y'
+                                                                     -- Shippable lines that are NOT in Awaiting Shipping and NOT Cancelled
+                                                     AND             dsv_inner2.display_name NOT IN ( 'Awaiting Shipping'
+                                                                                                    , 'Canceled' ) )
+                                     -- At least one line must be in Awaiting Shipping
+                     AND             EXISTS
+                                     (
+                                            SELECT
+                                                   1
+                                            FROM   doo_lines_all         dla_check
+                                                 , doo_fulfill_lines_all dfla_check
+                                                 , doo_statuses_vl       dsv_check
+                                            WHERE  dla_check.header_id    = dla.header_id
+                                            AND    dla_check.line_id      = dfla_check.line_id
+                                            AND    dsv_check.status_code  = dfla_check.status_code
+                                            AND    dsv_check.display_name = 'Awaiting Shipping'
+                                            AND    dla_check.open_flag    = 'Y' ) )
+SELECT
+       inv.organization_code
+     , esib.item_number item_name
+     , esib.description
+     , esib.primary_uom_code
+     , ioqd.onhand_qty onhand_quantity
+     , null            onhold
+     , dha.order_number
+     , dha.customer_po_number po_number
+     , hcas.attribute3        region
+     , hps.party_site_name    ship_to_site_name
+     , hzl.city
+     , hzl.state
+     , dsv.display_name                                                                                   line_status
+     , to_char(from_tz(CAST(dfla.schedule_ship_date AS TIMESTAMP),'UTC') AT TIME ZONE 'PST','YYYY/MM/DD') schedule_ship_date
+     , dfla.freight_terms_code
+     , to_char(from_tz(CAST(dfla.request_arrival_date AS TIMESTAMP),'UTC') AT TIME ZONE 'PST','YYYY/MM/DD') request_arrival_date
+       ----
+     , 0                                                 inbound
+     , nvl(irdv.DEMAND_QUANTITY,0)                       outbound
+     , (ioqd.onhand_qty-(0+nvl(irdv.DEMAND_QUANTITY,0))) Available_qty
+     , irdv.DEMAND_SOURCE_TYPE_NAME                      document_type
+     , to_char(irdv.due_date,'MM/DD/YYYY')               supply_date
+FROM   doo_headers_all                                   dha
+     , doo_headers_eff_b                                 dhe
+     , doo_lines_all                                     dla
+     , egp_system_items_v                                esib
+     , doo_fulfill_lines_all                             dfla
+     , doo_statuses_vl                                   dsv
+     , doo_order_addresses                               doa
+     , hz_party_sites                                    hps
+     , hz_locations                                      hzl
+     , hz_cust_acct_sites_all                            hcas
+     , hz_cust_site_uses_all                             hcsua
+     , inv_org_parameters                                inv
+     , onhand                                            ioqd
+     , inv_reservations_demand_v                         irdv
+WHERE  1 = 1
+AND    dha.header_id IN
+       (
+              SELECT
+                     header_id
+              FROM   valid_demand_orders )
+AND    dha.header_id      = dhe.header_id
+AND    dha.open_flag      = 'Y'
+AND    dha.submitted_flag = 'Y'
+AND    dha.status_code    <> 'CANCELED'
+AND    dhe.context_code   = 'Generic_Header' ----context code mentioned in  spec document
+AND    dha.header_id      = dla.header_id
+AND    dla.open_flag      = 'Y'
+AND    dla.line_id        = dfla.line_id
+AND    dsv.status_code    = dfla.status_code
+AND    dsv.display_name IN ( 'Awaiting Shipping' )
+AND    dla.inventory_item_id                                                                = esib.inventory_item_id
+AND    dfla.fulfill_org_id                                                                  = esib.organization_id
+AND    dha.header_id                                                                        = doa.header_id
+AND    doa.address_use_type                                                                 = 'SHIP_TO'
+AND    doa.party_site_id                                                                    = hps.party_site_id
+and    hps.location_id                                                                      = hzl.location_id
+AND    hps.party_site_id                                                                    = hcas.party_site_id
+AND    hcas.cust_acct_site_id                                                               = hcsua.cust_acct_site_id
+AND    hcsua.site_use_code                                                                  = 'SHIP_TO'
+AND    dfla.fulfill_org_id                                                                  = inv.organization_id (+)
+AND    esib.inventory_item_id                                                               = ioqd.inventory_item_id
+AND    dfla.fulfill_org_id                                                                  = ioqd.organization_id
+AND    esib.inventory_item_id                                                               = irdv.inventory_item_id
+AND    esib.organization_id                                                                 = irdv.organization_id
+AND    irdv.DEMAND_SOURCE_HEADER_NUMBER                                                     = dha.order_number
+AND    trunc(from_tz(CAST(dfla.schedule_ship_date AS TIMESTAMP), 'UTC') AT TIME ZONE 'PST') >= nvl(:p_schedule_ship_date_from, trunc(from_tz(CAST(dfla.schedule_ship_date AS TIMESTAMP), 'UTC') AT TIME ZONE 'PST'))
+AND    trunc(from_tz(CAST(dfla.schedule_ship_date AS TIMESTAMP), 'UTC') AT TIME ZONE 'PST') <= nvl(:p_schedule_ship_date_to, trunc(from_tz(CAST(dfla.schedule_ship_date AS TIMESTAMP), 'UTC') AT TIME ZONE 'PST'))
+AND    (
+         esib.item_number IN ( :p_item )
+         OR least(:p_item) IS NULL )
+AND    (
+         inv.organization_code IN ( :p_org_name )
+         OR least(:p_org_name) IS NULL )
+
+UNION
+--------- Supply----------
+SELECT
+       mp.organization_code
+     , msi.item_name
+     , msi.description
+     , msi.uom_code
+     , null onhand_quantity
+     , null onhold
+     , ms.ORDER_NUMBER
+     , null                                       po_number
+     , null                                       region
+     , null                                       ship_to_site_name
+     , null                                       city
+     , null                                       state
+     , null                                       line_status
+     , null                                       schedule_ship_date
+     , null                                       freight_terms_code
+     , null                                       request_arrival_date
+     , ms.new_order_quantity                      inbound
+     , 0                                          outbound
+     , ms.new_order_quantity                      Available_qty
+     , fnd.meaning                                document_type
+     , to_char(ms.new_schedule_date,'MM/DD/YYYY') supply_date
+FROM   msc_supplies                               ms
+     , fnd_lookup_values_tl                       fnd
+     , msc_parameters                             mp
+     , msc_system_items                           msi
+WHERE  1                    = 1
+AND    ms.organization_id   = mp.organization_id
+AND    ms.plan_id           = msi.plan_id
+AND    ms.organization_id   = msi.organization_id
+AND    ms.inventory_item_id = msi.inventory_item_id
+AND    ms.uom_code          = msi.uom_code
+AND    ms.order_type        = fnd.lookup_code
+AND    fnd.lookup_type      = 'MSC_ORDER_TYPE'
+AND    fnd.language         = 'US'
+AND    order_type IN ( '3' )
+AND    trunc(from_tz(CAST(ms.new_schedule_date AS TIMESTAMP), 'UTC') AT TIME ZONE 'PST') >= nvl(:p_schedule_ship_date_from, trunc(from_tz(CAST(ms.new_schedule_date AS TIMESTAMP), 'UTC') AT TIME ZONE 'PST'))
+AND    trunc(from_tz(CAST(ms.new_schedule_date AS TIMESTAMP), 'UTC') AT TIME ZONE 'PST') <= nvl(:p_schedule_ship_date_to, trunc(from_tz(CAST(ms.new_schedule_date AS TIMESTAMP), 'UTC') AT TIME ZONE 'PST'))
+AND    (
+         msi.item_name IN ( :p_item )
+         OR least(:p_item) IS NULL )
+AND    (
+         mp.organization_code IN ( :p_org_name )
+         OR least(:p_org_name) IS NULL )

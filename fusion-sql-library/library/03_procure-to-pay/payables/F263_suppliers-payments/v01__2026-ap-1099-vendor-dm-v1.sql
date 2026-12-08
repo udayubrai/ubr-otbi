@@ -1,0 +1,161 @@
+-- ============================================================
+-- REPORT  : Suppliers Payments (payables)
+-- MODULE  : 03_procure-to-pay / payables
+-- TABLES  : AP_CHECKS_ALL, AP_INVOICE_DISTRIBUTIONS_ALL, AP_INVOICE_PAYMENTS_ALL, AP_INVOICES_ALL, HR_ALL_ORGANIZATION_UNITS, HZ_LOCATIONS, HZ_PARTIES, HZ_PARTY_SITES, INV_PAID, POZ_SUPPLIER_ADDRESS_V, POZ_SUPPLIER_SITES_ALL_M, POZ_SUPPLIERS_PII, POZ_SUPPLIERS_V, XLE_ENTITY_PROFILES
+-- PARAMS  : :P_BUSINESS_UNIT_NAME, :P_LEGAL_ENTITY_NAME, :P_SUPPLIER_NAME, :P_SUPPLIER_NUMBER, :P_SUPPLIER_PAYMENT_FROM_DATE, :P_SUPPLIER_PAYMENT_TO_DATE, :P_SUPPLIER_TYPE
+-- VERSION : Oracle Fusion (legacy library, validate in your pod)
+-- STATUS  : LEGACY
+-- SOURCE  : 2026/AP 1099 Vendor DM V1.sql (last saved 2026-11-18)
+-- FAMILY  : F263 (variant)
+-- TAGS    : suppliers, payments
+-- NOTE    : e-mails, pod hosts, passcodes and account literals were redacted in this copy
+-- ============================================================
+/*
+******************************************************************************************
+ReportName/DataModelName: AP 1099 Vendor Report/AP 1099 Vendor DM
+DataSetName: Main DS
+Purpose: To get 1099 supplier payment details (Rents Box 1, Other Income Box 3,
+Nonemployee Compensation Box 7) for Standard and Credit invoices paid
+within the given payment date range
+******************************************************************************************
+Change History:
+******************************************************************************************
+** Ver   Date            Author                Description
+** --    --------        -------               -------------------------------------------
+** 1     23/10/26        FAIS                  Initial Version 1.0
+** 2     28/10/26                              Converted to non-ANSI (+) joins; aliased all
+**                                             columns; moved WITH clause to top level
+*/
+WITH inv_paid AS
+     (
+        SELECT DISTINCT AIPA.INVOICE_ID
+        FROM   AP_INVOICE_PAYMENTS_ALL AIPA
+             , AP_CHECKS_ALL           ACA
+        WHERE  AIPA.CHECK_ID = ACA.CHECK_ID
+        AND    NVL(AIPA.REVERSAL_FLAG,'N') = 'N'
+        AND    NVL(ACA.STATUS_LOOKUP_CODE,'X') <> 'VOIDED'
+        AND    (   ACA.CHECK_DATE BETWEEN :P_SUPPLIER_PAYMENT_FROM_DATE
+                                      AND :P_SUPPLIER_PAYMENT_TO_DATE
+                OR :P_SUPPLIER_PAYMENT_FROM_DATE IS NULL
+                OR :P_SUPPLIER_PAYMENT_TO_DATE   IS NULL)
+     ),
+dist_agg AS
+     (
+        SELECT   INVOICE_ID
+               , SUM(CASE WHEN TYPE_1099 = 'MISC1' THEN NVL(AMOUNT,0) ELSE 0 END) AS RENTS_BOX1
+               , SUM(CASE WHEN TYPE_1099 = 'MISC3' THEN NVL(AMOUNT,0) ELSE 0 END) AS OTHER_INCOME_BOX3
+               , SUM(CASE WHEN TYPE_1099 = 'MISC7' THEN NVL(AMOUNT,0) ELSE 0 END) AS NONEMPLOYEE_COMP_BOX7
+			   , SUM(CASE WHEN TYPE_1099 = 'MISC10' THEN NVL(AMOUNT,0) ELSE 0 END) AS BOX10
+        FROM     AP_INVOICE_DISTRIBUTIONS_ALL
+        WHERE    TYPE_1099 IN ('MISC1','MISC3','MISC7','MISC10')
+        GROUP BY INVOICE_ID
+     ),
+sup_contact AS
+     (
+        SELECT VENDOR_ID, PERSON_FIRST_NAME, PERSON_LAST_NAME, EMAIL_ADDRESS
+        FROM  (
+                SELECT   SSC.VENDOR_ID
+                       , ASC_V.PERSON_FIRST_NAME
+                       , ASC_V.PERSON_LAST_NAME
+                       , ASC_V.EMAIL_ADDRESS
+                       , ROW_NUMBER() OVER (
+                           PARTITION BY SSC.VENDOR_ID
+                           ORDER BY     ASC_V.PER_PARTY_ID ) AS RN
+                FROM   ( SELECT DISTINCT VENDOR_ID, SUPP_PARTY_ID, PERSON_PARTY_ID
+                         FROM   POZ_SUPP_SITES_CONTACTS_V
+                         WHERE  PERSON_PARTY_ID IS NOT NULL ) SSC
+                     , POZ_ALL_SUPPLIER_CONTACTS_V ASC_V
+                     , POZ_SUPPLIER_CONTACTS       SAC
+                WHERE  SSC.SUPP_PARTY_ID   = ASC_V.SUP_PARTY_ID
+                AND    SSC.PERSON_PARTY_ID = ASC_V.PER_PARTY_ID
+                AND    ASC_V.PER_PARTY_ID  = SAC.PER_PARTY_ID (+)
+                AND    SAC.INACTIVE_DATE (+) IS NULL
+              )
+        WHERE  RN = 1
+     )
+SELECT * FROM (	        
+SELECT
+         HRO.NAME                          					AS BUSINESS_UNIT
+       , XEP.NAME                          					AS LEGAL_ENTITY
+       , XEP.LEGAL_ENTITY_IDENTIFIER       					AS LEGAL_ENTITY_IDENTIFIER
+       , POZ.SEGMENT1                      					AS SUPPLIER_NUMBER
+       , POZ.VENDOR_NAME                   					AS SUPPLIER_NAME
+       , POZ.VENDOR_TYPE_LOOKUP_CODE       					AS SUPPLIER_TYPE
+       , POZ.TYPE_1099                     					AS TYPE_1099
+       , HZ_PARTIES.PARTY_NAME             					AS PARTY_NAME
+       , PSP.INCOME_TAX_ID       							AS TAX_ID
+       , SC.PERSON_FIRST_NAME  || ' '||SC.PERSON_LAST_NAME  AS PERSON_FIRST_NAME
+       , SC.PERSON_LAST_NAME               					AS PERSON_LAST_NAME
+       , POZ.TAX_REPORTING_NAME            					AS TAX_REPORTING_NAME
+       , POZ.ORGANIZATION_TYPE_LOOKUP_CODE 					AS ORGANIZATION_TYPE
+       , PSAV.PARTY_SITE_NAME 	    		    AS Vendor_Billing_Address1
+	   , POZ.vendor_name_alt 	    						AS Vendor_Company_Name
+	   -- , HZ_LOCATIONS.ADDRESS1             					AS ADDRESS1
+       -- , HZ_LOCATIONS.ADDRESS2             					AS ADDRESS2
+       -- , HZ_LOCATIONS.CITY                 					AS CITY
+       -- , HZ_LOCATIONS.STATE                					AS STATE
+       -- , HZ_LOCATIONS.COUNTRY              					AS COUNTRY
+       -- , HZ_LOCATIONS.POSTAL_CODE          					AS POSTAL_CODE
+       , SC.EMAIL_ADDRESS                  					AS EMAIL_ADDRESS
+       , SUM(NVL(dist_agg.RENTS_BOX1,0))            		AS RENTS_BOX1
+       , SUM(NVL(dist_agg.OTHER_INCOME_BOX3,0))     		AS OTHER_INCOME_BOX3
+       , SUM(NVL(dist_agg.NONEMPLOYEE_COMP_BOX7,0)) 		AS NONEMPLOYEE_COMP_BOX7
+	   , SUM(NVL(dist_agg.BOX10,0))                         AS BOX10
+	   , LTRIM(
+             NVL2(TRIM(HZ_LOCATIONS.ADDRESS1),    ', ' || TRIM(HZ_LOCATIONS.ADDRESS1),    NULL)
+          || NVL2(TRIM(HZ_LOCATIONS.ADDRESS2),    ', ' || TRIM(HZ_LOCATIONS.ADDRESS2),    NULL)
+          || NVL2(TRIM(HZ_LOCATIONS.ADDRESS3),    ', ' || TRIM(HZ_LOCATIONS.ADDRESS3),    NULL)
+          || NVL2(TRIM(HZ_LOCATIONS.ADDRESS4),    ', ' || TRIM(HZ_LOCATIONS.ADDRESS4),    NULL)
+          || NVL2(TRIM(HZ_LOCATIONS.CITY),        ', ' || TRIM(HZ_LOCATIONS.CITY),        NULL)
+          || NVL2(TRIM(HZ_LOCATIONS.STATE),       ', ' || TRIM(HZ_LOCATIONS.STATE),       NULL)
+          || NVL2(TRIM(HZ_LOCATIONS.PROVINCE),    ', ' || TRIM(HZ_LOCATIONS.PROVINCE),    NULL)
+          
+          || NVL2(TRIM(HZ_LOCATIONS.COUNTY),      ', ' || TRIM(HZ_LOCATIONS.COUNTY),      NULL)
+		  || NVL2(TRIM(HZ_LOCATIONS.COUNTRY),     ', ' || TRIM(HZ_LOCATIONS.COUNTRY),     NULL)
+          || NVL2(TRIM(HZ_LOCATIONS.POSTAL_CODE), ', ' || TRIM(HZ_LOCATIONS.POSTAL_CODE), NULL)
+         , ', ')                                                AS MAIN_ADDRESS
+FROM     inv_paid
+       , AP_INVOICES_ALL           AIA
+       , dist_agg
+       , POZ_SUPPLIERS_V           POZ
+       , sup_contact               SC
+       , XLE_ENTITY_PROFILES       XEP
+       , HZ_PARTIES
+       , POZ_SUPPLIER_SITES_ALL_M  PSSA
+       , HZ_PARTY_SITES
+       , HZ_LOCATIONS
+       , HR_ALL_ORGANIZATION_UNITS HRO
+	   , POZ_SUPPLIERS_PII PSP
+	   , POZ_SUPPLIER_ADDRESS_V PSAV
+WHERE    inv_paid.INVOICE_ID        = AIA.INVOICE_ID
+AND      AIA.INVOICE_ID             = dist_agg.INVOICE_ID (+)
+AND      AIA.VENDOR_ID              = POZ.VENDOR_ID (+)
+AND      POZ.VENDOR_ID              = SC.VENDOR_ID (+)
+AND      AIA.LEGAL_ENTITY_ID        = XEP.LEGAL_ENTITY_ID (+)
+AND      POZ.PARTY_ID               = HZ_PARTIES.PARTY_ID (+)
+AND      AIA.VENDOR_SITE_ID         = PSSA.VENDOR_SITE_ID (+)
+AND      PSSA.PARTY_SITE_ID         = HZ_PARTY_SITES.PARTY_SITE_ID (+)
+AND      HZ_PARTY_SITES.LOCATION_ID = HZ_LOCATIONS.LOCATION_ID (+)
+AND      AIA.ORG_ID                 = HRO.ORGANIZATION_ID (+)
+AND 	 POZ.VENDOR_ID              = PSP.VENDOR_ID(+)
+AND 	 HZ_PARTY_SITES.LOCATION_ID = PSAV.LOCATION_ID(+)
+AND      TRUNC(SYSDATE) BETWEEN HRO.EFFECTIVE_START_DATE (+) AND HRO.EFFECTIVE_END_DATE (+)
+-- AND      AIA.INVOICE_TYPE_LOOKUP_CODE IN ('STANDARD','CREDIT')
+AND      AIA.CANCELLED_DATE IS NULL
+AND      (:P_BUSINESS_UNIT_NAME IS NULL OR HRO.ORGANIZATION_ID IN (:P_BUSINESS_UNIT_NAME))
+AND      (:P_LEGAL_ENTITY_NAME  IS NULL OR XEP.LEGAL_ENTITY_ID IN (:P_LEGAL_ENTITY_NAME))
+AND      (:P_SUPPLIER_TYPE      IS NULL OR POZ.VENDOR_TYPE_LOOKUP_CODE IN (:P_SUPPLIER_TYPE))
+AND      NVL(:P_SUPPLIER_NAME,   POZ.VENDOR_NAME) IN POZ.VENDOR_NAME
+AND      NVL(:P_SUPPLIER_NUMBER, POZ.SEGMENT1)    IN POZ.SEGMENT1
+GROUP BY HRO.NAME, XEP.NAME, XEP.LEGAL_ENTITY_IDENTIFIER
+       , POZ.SEGMENT1, POZ.VENDOR_NAME, POZ.VENDOR_TYPE_LOOKUP_CODE, POZ.TYPE_1099
+       , HZ_PARTIES.PARTY_NAME, HZ_PARTIES.JGZZ_FISCAL_CODE
+       , SC.PERSON_FIRST_NAME, SC.PERSON_LAST_NAME
+       , POZ.TAX_REPORTING_NAME, POZ.ORGANIZATION_TYPE_LOOKUP_CODE
+       , HZ_LOCATIONS.ADDRESS1, HZ_LOCATIONS.ADDRESS2,HZ_LOCATIONS.ADDRESS3,HZ_LOCATIONS.ADDRESS4, HZ_LOCATIONS.CITY, HZ_LOCATIONS.COUNTY, HZ_LOCATIONS.PROVINCE
+       , HZ_LOCATIONS.STATE, HZ_LOCATIONS.COUNTRY, HZ_LOCATIONS.POSTAL_CODE
+       , SC.EMAIL_ADDRESS, POZ.vendor_name_alt  , PSP.INCOME_TAX_ID
+	   , PSAV.PARTY_SITE_NAME
+	   ) where 1=1
+	   AND (BOX10 !=0 OR NONEMPLOYEE_COMP_BOX7  !=0 OR OTHER_INCOME_BOX3 !=0 OR RENTS_BOX1!=0)
+ORDER BY SUPPLIER_NUMBER

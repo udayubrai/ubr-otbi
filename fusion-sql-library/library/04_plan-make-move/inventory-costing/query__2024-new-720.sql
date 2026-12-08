@@ -1,0 +1,13 @@
+-- ============================================================
+-- REPORT  : Query (inventory-costing)
+-- MODULE  : 04_plan-make-move / inventory-costing
+-- TABLES  : CST_TRANSACTIONS
+-- PARAMS  : 
+-- VERSION : Oracle Fusion (legacy library, validate in your pod)
+-- STATUS  : LEGACY
+-- SOURCE  : 2024/new 720.sql (last saved 2025-07-28)
+-- FAMILY  : none (single query)
+-- TAGS    : query
+-- NOTE    : e-mails, pod hosts, passcodes and account literals were redacted in this copy
+-- ============================================================
+select * from  CST_TRANSACTIONS where TXN_SOURCE_DOC_NUMBER='3004' and AND TXN_SOURCE_REF_DOC_TYPE = 'TO'

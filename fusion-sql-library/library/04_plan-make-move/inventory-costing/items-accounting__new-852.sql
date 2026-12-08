@@ -1,0 +1,155 @@
+-- ============================================================
+-- REPORT  : Items Accounting (inventory-costing)
+-- MODULE  : 04_plan-make-move / inventory-costing
+-- TABLES  : EGP_SYSTEM_ITEMS_B, EGP_SYSTEM_ITEMS_TL, FND_LOOKUPS, INV_ITEM_LOCATIONS, INV_ORG_PARAMETERS
+-- PARAMS  : :P_EFFECTFROMDATE_END, :P_EFFECTFROMDATE_START, :P_ITEM, :P_ORGCODE
+-- VERSION : Oracle Fusion (legacy library, validate in your pod)
+-- STATUS  : LEGACY
+-- SOURCE  : new 852.sql (last saved 2025-07-28)
+-- FAMILY  : none (single query)
+-- TAGS    : items, accounting
+-- NOTE    : e-mails, pod hosts, passcodes and account literals were redacted in this copy
+-- ============================================================
+select
+  --TblWD.WORK_DEFINITION_ID,
+   TblWDV.VERSION_NUMBER
+, TblWDV.EFFECTIVE_FROM_DATE
+, TblWDV.EFFECTIVE_TO_DATE
+,
+   --TblWD.ORGANIZATION_ID,
+   TblIOP.ORGANIZATION_CODE
+,
+   --TblWD.INVENTORY_ITEM_ID,
+   TblESI.ITEM_NUMBER  ASSEMBLY_ITEM_NUMBER
+, TblESITL.DESCRIPTION ASSEMBLY_ITEM_DESC
+,
+   --TblWD.WORK_DEFINITION_NAME_ID WD_N_ID,
+   TblWDN.WORK_DEFINITION_CODE WD_CODE
+, TblWD.WORK_DEFINITION_TYPE
+, TblWD.STATUS_CODE
+,
+   --TblWDO.WD_OPERATION_ID,
+   TblWDO2.OPERATION_NAME
+, TblWDO.OPERATION_TYPE
+, TblWDO.OPERATION_SEQ_NUMBER
+,
+   --TblWDO.WORK_CENTER_ID,
+   --TblSO.STANDARD_OPERATION_ID,
+   TblSO.STANDARD_OPERATION_CODE
+, TblWC.WORK_CENTER_CODE
+, TblWDOM.MATERIAL_SEQ_NUMBER
+,
+   --TblWDOM.MATERIAL_TYPE,
+   TblWDOM.MATERIAL_QUANTITY
+, TblWDOM.UOM_CODE
+, TblWDOM.YIELD_FACTOR
+, TblWDOM.BASIS_TYPE
+, (
+    select
+      MEANING
+    from
+      FND_LOOKUPS
+    where
+      LOOKUP_TYPE    ='EGP_BOM_BASIS_TYPE'
+      and LOOKUP_CODE=TblWDOM.BASIS_TYPE
+  )
+  BASIS_TYPE2
+, TblWDOM.SUPPLY_TYPE
+, (
+    select
+      MEANING
+    from
+      FND_LOOKUPS
+    where
+      LOOKUP_TYPE    ='EGP_WIP_SUP_TYPE'
+      and LOOKUP_CODE=TblWDOM.SUPPLY_TYPE
+  )
+  SUPPLY_TYPE2
+, TblWDOM.ADHOC_FLAG
+,
+   --TblWDOM.INVENTORY_ITEM_ID,
+   TblESI2.ITEM_NUMBER  MATERIAL_ITEM_NUMBER
+, TblESITL2.DESCRIPTION MATERIAL_ITEM_DESC
+, TblWDOM.SUPPLY_SUBINVENTORY_NAME
+, TblWDOM.SUPPLY_LOCATOR_ID
+, IIL.SEGMENT1
+from
+  WIS_WORK_DEFINITIONS TblWD
+  left join
+    WIS_WD_VERSIONS TblWDV
+    on
+      TblWD.WORK_DEFINITION_ID           =TblWDV.WORK_DEFINITION_ID
+      and TblWDV.EFFECTIVE_TO_DATE is null
+  left join
+    WIS_WD_OPERATIONS_B TblWDO
+    on
+      TblWD.WORK_DEFINITION_ID           =TblWDO.WORK_DEFINITION_ID
+      and TblWDO.EFFECTIVE_TO_DATE is null
+  left join
+    WIS_WD_OPERATIONS_TL TblWDO2
+    on
+      TblWDO.WD_OPERATION_ID=TblWDO2.WD_OPERATION_ID
+      and TblWDO2.LANGUAGE  ='US'
+  left join
+    WIS_WD_OPERATION_MATERIALS_V TblWDOM
+    on
+      TblWDOM.WD_OPERATION_ID        =TblWDO.WD_OPERATION_ID
+      and TblWDOM.DISABLE_DATE is null
+  left join
+    WIS_STANDARD_OPERATIONS_B TblSO
+    on
+      TblSO.STANDARD_OPERATION_ID=TblWDO.STANDARD_OPERATION_ID
+  left join
+    WIS_WORK_CENTERS_B TblWC
+    on
+      TblWC.WORK_CENTER_ID=TblWDO.WORK_CENTER_ID
+  left join
+    INV_ORG_PARAMETERS TblIOP
+    on
+      TblWD.ORGANIZATION_ID=TblIOP.ORGANIZATION_ID
+  left join
+    WIS_WORK_DEFINITION_NAMES_B TblWDN
+    on
+      TblWD.WORK_DEFINITION_NAME_ID=TblWDN.WORK_DEFINITION_NAME_ID
+  left join
+    EGP_SYSTEM_ITEMS_B TblESI
+    on
+      TblWD.INVENTORY_ITEM_ID  =TblESI.INVENTORY_ITEM_ID
+      and TblWD.ORGANIZATION_ID=TblESI.ORGANIZATION_ID
+  left join
+    EGP_SYSTEM_ITEMS_B TblESI2
+    on
+      TblWDOM.INVENTORY_ITEM_ID  =TblESI2.INVENTORY_ITEM_ID
+      and TblWDOM.ORGANIZATION_ID=TblESI2.ORGANIZATION_ID
+  left join
+    EGP_SYSTEM_ITEMS_TL TblESITL
+    on
+      TblWD.INVENTORY_ITEM_ID  =TblESITL.INVENTORY_ITEM_ID
+      and TblWD.ORGANIZATION_ID=TblESITL.ORGANIZATION_ID
+      and TblESITL.LANGUAGE    ='US'
+  left join
+    EGP_SYSTEM_ITEMS_TL TblESITL2
+    on
+      TblWDOM.INVENTORY_ITEM_ID  =TblESITL2.INVENTORY_ITEM_ID
+      and TblWDOM.ORGANIZATION_ID=TblESITL2.ORGANIZATION_ID
+      and TBLESITL2.LANGUAGE     ='US'
+  left join
+    INV_ITEM_LOCATIONS IIL
+    on
+      TblWDOM.SUPPLY_LOCATOR_ID=IIL.INVENTORY_LOCATION_ID
+where
+  TblIOP.ORGANIZATION_CODE in (:P_OrgCode)
+  and
+  (
+    TblESI.ITEM_NUMBER in (:P_Item)
+    or coalesce(:P_Item,null) is null
+  )
+  and
+  (
+    to_date(to_char(TblWDV.EFFECTIVE_FROM_DATE, 'DD-MON-YYYY'),'DD-MON-YYYY') between (:P_EffectFromDate_Start) and
+    (
+      :P_EffectFromDate_End
+    )
+    or coalesce (:P_EffectFromDate_Start,null) is null
+  )
+  and TblESI2.ITEM_NUMBER is not null

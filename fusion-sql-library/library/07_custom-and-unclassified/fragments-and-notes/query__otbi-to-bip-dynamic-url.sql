@@ -1,0 +1,13 @@
+-- ============================================================
+-- REPORT  : Query (fragments-and-notes)
+-- MODULE  : 07_custom-and-unclassified / fragments-and-notes
+-- TABLES  : 
+-- PARAMS  : 
+-- VERSION : Oracle Fusion (legacy library, validate in your pod)
+-- STATUS  : LEGACY
+-- SOURCE  : OTBI TO BIP Dynamic URL.sql (last saved 2025-07-28)
+-- FAMILY  : none (single query)
+-- TAGS    : query
+-- NOTE    : e-mails, pod hosts, passcodes and account literals were redacted in this copy
+-- ============================================================
+https:/../xmlpserver/Custom/Supply Chain Management/Report Team Temp - Do Not Disturb/In-transit Test/Transfer Order Details Report Without Price.xdo?_xiasynch=@{1}&_xpf=@{2}&_xpt=@{3}&_dFlag=@{4}&_edIndex=@{5}&_dIndex=@{6}&_rToken=@{7}&_ranDiag=@{8}&_xdo=@{9}&_xmode=@{10}&_paramsP_TO_NUM=@{11}&_xt=@{12}&_xf=@{13}&_linkToReport=@{14}

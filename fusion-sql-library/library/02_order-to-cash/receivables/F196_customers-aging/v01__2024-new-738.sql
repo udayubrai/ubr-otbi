@@ -1,0 +1,559 @@
+-- ============================================================
+-- REPORT  : Customers Aging (receivables)
+-- MODULE  : 02_order-to-cash / receivables
+-- TABLES  : AR_ADJUSTMENTS_ALL, AR_CASH_RECEIPTS_ALL, AR_PAYMENT_SCHEDULES_ALL, AR_RECEIVABLE_APPLICATIONS_ALL, FUN_ALL_BUSINESS_UNITS_V, GL_DATE, HZ_CUST_ACCOUNTS, HZ_PARTIES, RA_CUST_TRX_TYPES_ALL, RA_CUSTOMER_TRX_ALL
+-- PARAMS  : :P_AS_OF_DATE, :P_BU_NAME, :P_CUST_NO, :P_REPORT_TYPE
+-- VERSION : Oracle Fusion (legacy library, validate in your pod)
+-- STATUS  : LEGACY
+-- SOURCE  : 2024/new 738.sql (last saved 2025-07-28)
+-- FAMILY  : F196 (variant)
+-- TAGS    : customers, aging
+-- NOTE    : e-mails, pod hosts, passcodes and account literals were redacted in this copy
+-- ============================================================
+SELECT DISTINCT
+  CUSTOMER.CUST_NO S_CUST_NO
+  ,sum(CUSTOMER."Below 30 Days")over
+                                     (
+                                       partition by CUSTOMER.CUST_NO
+                                       order by CUSTOMER.CUST_NO
+                                     )
+  "S_Below 30 Days"
+  ,sum(CUSTOMER."30 to 44 Days")over
+                                     (
+                                       partition by CUSTOMER.CUST_NO
+                                       order by CUSTOMER.CUST_NO
+                                     )
+  "S_30 to 44 Days"
+  ,sum(CUSTOMER."45 to 59 Days")over
+                                     (
+                                       partition by CUSTOMER.CUST_NO
+                                       order by CUSTOMER.CUST_NO
+                                     )
+  "S_45 to 59 Days"
+  ,sum(CUSTOMER."60 to 89 Days")over
+                                     (
+                                       partition by CUSTOMER.CUST_NO
+                                       order by CUSTOMER.CUST_NO
+                                     )
+  "S_60 to 89 Days"
+  ,sum(CUSTOMER."Over 90 Days")over
+                                    (
+                                      partition by CUSTOMER.CUST_NO
+                                      order by CUSTOMER.CUST_NO
+                                    )
+  "S_Over 90 Days"
+FROM
+  (
+    select
+      MAIN.TRX_NUMBER
+      ,MAIN.CLASS
+      ,MAIN.AMOUNT_DUE_ORIGINAL
+      ,MAIN.INVOICE_TYPE
+      ,MAIN.AMOUNT_APPLIED
+      ,MAIN.DUE_DATE
+      ,MAIN.TRX_DATE
+      ,MAIN.CUST_NO
+      ,MAIN.CUST_NAME
+      ,MAIN.AMOUNT_DUE
+      ,MAIN.SO_REFERENCE
+      ,MAIN.GL_DATE
+      ,MAIN.Balance_Amt
+      ,MAIN.DAYS_PAST_DUE
+      ,:P_REPORT_TYPE REPORT_TYPE
+      ,:P_AS_OF_DATE AS_OF_DATE
+      ,
+      case
+      when
+        MAIN.DAYS_PAST_DUE <30
+      then
+        SUM(NVL(MAIN.AMOUNT_DUE,0))
+      end "Below 30 Days"
+      ,
+      case
+      when
+        MAIN.DAYS_PAST_DUE between 30
+        and 44
+      then
+        SUM(NVL(MAIN.AMOUNT_DUE,0))
+      end "30 to 44 Days"
+      ,
+      case
+      when
+        MAIN.DAYS_PAST_DUE between 45
+        and 59
+      then
+        SUM(NVL(MAIN.AMOUNT_DUE,0))
+      end "45 to 59 Days"
+      ,
+      case
+      when
+        MAIN.DAYS_PAST_DUE between 60
+        and 89
+      then
+        SUM(NVL(MAIN.AMOUNT_DUE,0))
+      end "60 to 89 Days"
+      ,
+      case
+      when
+        MAIN.DAYS_PAST_DUE > to_number('90')
+      then
+        SUM(NVL(MAIN.AMOUNT_DUE,0))
+      end "Over 90 Days"
+      ,MAIN.CUSTOMER_TRX_ID
+      -- ,UNIONS
+      -- ,EXCHANGE_RATE
+      -- ,ORIGINAL_TRX
+    from
+      (
+        SELECT
+          -- NVL(RCTA.ATTRIBUTE1,c.TRX_NUMBER)TRX_NUMBER
+          c.TRX_NUMBER TRX_NUMBER
+          ,c.CLASS
+          ,c.AMOUNT_DUE_ORIGINAL
+          ,c.INVOICE_TYPE
+          ,c.AMOUNT_APPLIED
+          ,c.DUE_DATE
+          ,c.TRX_DATE
+          ,c.CUST_NO
+          ,c.CUST_NAME
+          ,(c.AMOUNT_DUE* NVL (C.EXCHANGE_RATE, 1)) AMOUNT_DUE
+          ,c.SO_REFERENCE
+          ,to_char(c.GL_DATE,'DD-MM-YYYY', 'NLS_DATE_LANGUAGE =ENGLISH')GL_DATE
+          ,sum(c.AMOUNT_DUE)over
+                                 (
+                                   partition by c.CUST_NO
+                                 )
+          Balance_Amt
+          ,DAYS_PAST_DUE DAYS_PAST_DUE
+          ,C.UNIONS
+          ,C.EXCHANGE_RATE
+          ,C.CUSTOMER_TRX_ID
+          -- ,c.TRX_NUMBER ORIGINAL_TRX
+        FROM
+          (
+            --C_INV  --
+            SELECT
+              PS.CUSTOMER_ID
+              ,PS.CUSTOMER_TRX_ID
+              , PS.TRX_NUMBER
+              , PS.TRX_NUMBER REF_TRX
+              , (
+                SELECT
+                  CT_REFERENCE
+                FROM
+                  RA_CUSTOMER_TRX_ALL
+                WHERE
+                  TRX_NUMBER= PS.TRX_NUMBER
+                AND rownum  = 1
+                -- AND    ORG_ID= @variable('Org ID')
+              ) SO_REFERENCE
+              , PS.GL_DATE
+              , PS.CLASS
+              , SUBSTR(PS.CLASS,1,1) CLASS_SHORT
+              ,PS.AMOUNT_DUE_ORIGINAL AMOUNT_DUE_ORIGINAL
+              , 0 CM_AMT
+              , PS.ORG_ID
+              ,RCT.NAME INVOICE_TYPE
+              ,nvl(PS.AMOUNT_APPLIED,0) AMOUNT_APPLIED
+              ,TO_CHAR(PS.DUE_DATE , 'DD-MM-YYYY', 'NLS_DATE_LANGUAGE =ENGLISH')DUE_DATE
+              ,TO_CHAR(PS.TRX_DATE , 'DD-MM-YYYY', 'NLS_DATE_LANGUAGE =ENGLISH')TRX_DATE
+              , CUST_ACCT.ACCOUNT_NUMBER AS CUST_NO
+              ,PARTY.PARTY_NAME CUST_NAME
+              -- ,(PS.AMOUNT_DUE_ORIGINAL+nvl(PS.AMOUNT_APPLIED,0))AMOUNT_DUE
+              ,PS.AMOUNT_DUE_REMAINING AMOUNT_DUE
+              ,'UNION 1'UNIONS
+              ,TO_DATE(TRUNC(:P_AS_OF_DATE))-PS.DUE_DATE DAYS_PAST_DUE
+              ,PS.EXCHANGE_RATE
+            FROM
+              AR_PAYMENT_SCHEDULES_ALL PS
+              , RA_CUST_TRX_TYPES_ALL RCT
+              , HZ_CUST_ACCOUNTS CUST_ACCT
+              , HZ_PARTIES PARTY
+              , FUN_ALL_BUSINESS_UNITS_V FUB
+            WHERE
+              1=1
+              -- PS.ORG_ID = @variable('Org ID')
+              -- AND PS.CUSTOMER_ID = (SELECT CUSTOMER_ID FROM AR_CUSTOMERS WHERE CUSTOMER_NUMBER = @VARIABLE('Customer Number') )
+              -- AND PS.GL_DATE >=(:P_AS_OF_DATE)
+            AND PS.GL_DATE               <=(:P_AS_OF_DATE)
+            AND UPPER(SUBSTR(CLASS,1,3)) = 'INV'
+            AND PS.CUST_TRX_TYPE_SEQ_ID  =rct.CUST_TRX_TYPE_SEQ_ID
+            AND PS.CUSTOMER_ID           = CUST_ACCT.CUST_ACCOUNT_ID
+            AND CUST_ACCT.PARTY_ID       = PARTY.PARTY_ID
+            AND FUB.BU_ID                =PS.ORG_ID
+            AND (
+                (
+                  FUB.bu_name ) IN (:P_bu_name)
+              OR COALESCE (:P_bu_name,NULL) IS NULL )
+            AND PS.AMOUNT_DUE_REMAINING<>0
+            
+    /*         UNION ALL
+            --     C_PMT --
+            SELECT
+              PS.CUSTOMER_ID
+              ,PS.CUSTOMER_TRX_ID
+              , SUBSTR(CR.RECEIPT_NUMBER,1,10)
+              , SUBSTR(CR.RECEIPT_NUMBER,1,10) ORIGINAL_TRX
+              , '' SO_REFERENCE
+              , PS.GL_DATE
+              , PS.CLASS
+              , SUBSTR(PS.CLASS,1,1) CLASS_SHORT
+              , PS.AMOUNT_DUE_ORIGINAL
+              , 0 CM_AMT
+              , PS.ORG_ID
+              ,'RISK' INVOICE_TYPE
+              ,nvl(PS.AMOUNT_APPLIED,0) AMOUNT_APPLIED
+              ,TO_CHAR(PS.DUE_DATE , 'DD-MM-YYYY', 'NLS_DATE_LANGUAGE =ENGLISH')DUE_DATE
+              ,TO_CHAR(CR.RECEIPT_DATE , 'DD-MM-YYYY', 'NLS_DATE_LANGUAGE =ENGLISH')RECEIPT_DATE
+              , CUST_ACCT.ACCOUNT_NUMBER AS CUST_NO
+              ,PARTY.PARTY_NAME CUST_NAME
+              ,sum(APP.AMOUNT_APPLIED) AMOUNT_DUE
+              -- ,(PS.AMOUNT_DUE_ORIGINAL+nvl(PS.AMOUNT_APPLIED,0))AMOUNT_DUE
+              ,'UNION 2'UNIONS
+              ,TO_DATE(TRUNC(:P_AS_OF_DATE))-PS.DUE_DATE DAYS_PAST_DUE
+              ,PS.EXCHANGE_RATE
+            FROM
+              AR_CASH_RECEIPTS_ALL CR
+              , AR_PAYMENT_SCHEDULES_ALL PS
+              ,AR_RECEIVABLE_APPLICATIONS_ALL APP
+              -- , RA_CUST_TRX_TYPES_ALL RCT
+              , HZ_CUST_ACCOUNTS CUST_ACCT
+              , HZ_PARTIES PARTY
+              , FUN_ALL_BUSINESS_UNITS_V FUB
+            WHERE
+              1=1
+              -- PS.ORG_ID = @variable('Org ID')
+            AND CR.CASH_RECEIPT_ID = PS.CASH_RECEIPT_ID
+              -- AND PS.CUSTOMER_ID = (SELECT CUSTOMER_ID FROM AR_CUSTOMERS WHERE CUSTOMER_NUMBER = @VARIABLE('Customer Number') )
+            AND PS.GL_DATE <= (:P_AS_OF_DATE)
+              -- AND PS.GL_DATE >= (:P_AS_OF_DATE)
+            AND CR.STATUS NOT IN ('STOP')
+              -- AND PS.CUST_TRX_TYPE_SEQ_ID  =rct.CUST_TRX_TYPE_SEQ_ID
+            AND PS.CUSTOMER_ID      = CUST_ACCT.CUST_ACCOUNT_ID
+            AND CUST_ACCT.PARTY_ID  = PARTY.PARTY_ID
+            AND FUB.BU_ID           =PS.ORG_ID
+            AND APP.CASH_RECEIPT_ID =CR.CASH_RECEIPT_ID
+            AND (
+                (
+                  FUB.bu_name ) IN (:P_bu_name)
+              OR COALESCE (:P_bu_name,NULL) IS NULL )
+              -- AND PS.AMOUNT_DUE_REMAINING<>0
+            AND Not EXISTS
+              (
+                select
+                  1
+                from
+                  AR_CASH_RECEIPT_HISTORY_ALL History
+                where
+                  1                         =1
+                AND History.CASH_RECEIPT_ID = CR.CASH_RECEIPT_ID
+                AND History.STATUS          <> 'REMITTED' )
+            GROUP BY
+              PS.CUSTOMER_ID
+              ,PS.CUSTOMER_TRX_ID
+              ,CR.RECEIPT_NUMBER
+              , PS.GL_DATE
+              , PS.CLASS
+              ,PS.AMOUNT_DUE_ORIGINAL
+              ,PS.ORG_ID
+              ,PS.AMOUNT_APPLIED
+              ,PS.DUE_DATE
+              ,CR.RECEIPT_DATE
+              ,CUST_ACCT.ACCOUNT_NUMBER
+              ,PARTY.PARTY_NAME
+              ,PS.EXCHANGE_RATE */
+            
+            UNION
+            --     C_REV --
+            SELECT
+              PS.CUSTOMER_ID
+              ,PS.CUSTOMER_TRX_ID
+              , CR.RECEIPT_NUMBER
+              , CR.RECEIPT_NUMBER ORIGINAL_TRX
+              , '' SO_REFERENCE
+              , PS.GL_DATE
+              , PS.CLASS
+              , 'R' CLASS_SHORT
+              , ABS(PS.AMOUNT_DUE_ORIGINAL) AMOUNT_DUE_ORIGINAL
+              , 0 CM_AMT
+              , PS.ORG_ID
+              ,RCT.NAME INVOICE_TYPE
+              ,nvl(PS.AMOUNT_APPLIED,0) AMOUNT_APPLIED
+              ,TO_CHAR(PS.DUE_DATE , 'DD-MM-YYYY', 'NLS_DATE_LANGUAGE =ENGLISH')DUE_DATE
+              ,TO_CHAR(CR.RECEIPT_DATE , 'DD-MM-YYYY', 'NLS_DATE_LANGUAGE =ENGLISH')RECEIPT_DATE
+              , CUST_ACCT.ACCOUNT_NUMBER AS CUST_NO
+              ,PARTY.PARTY_NAME CUST_NAME
+              ,(PS.AMOUNT_DUE_ORIGINAL+nvl(PS.AMOUNT_APPLIED,0))AMOUNT_DUE
+              ,'UNION 3'UNIONS
+              ,TO_DATE(TRUNC(:P_AS_OF_DATE))-PS.DUE_DATE DAYS_PAST_DUE
+              ,PS.EXCHANGE_RATE
+            FROM
+              AR_CASH_RECEIPTS_ALL CR
+              , AR_PAYMENT_SCHEDULES_ALL PS
+              , RA_CUST_TRX_TYPES_ALL RCT
+              , HZ_CUST_ACCOUNTS CUST_ACCT
+              , HZ_PARTIES PARTY
+              , FUN_ALL_BUSINESS_UNITS_V FUB
+            WHERE
+              1=1
+
+            AND CR.CASH_RECEIPT_ID = PS.CASH_RECEIPT_ID
+
+            AND PS.GL_DATE <= (:P_AS_OF_DATE)
+            AND CR.STATUS IN ('REV'
+                             ,'NSF'
+                             ,'STOP')
+            AND PS.CUST_TRX_TYPE_SEQ_ID =rct.CUST_TRX_TYPE_SEQ_ID
+            AND PS.CUSTOMER_ID          = CUST_ACCT.CUST_ACCOUNT_ID
+            AND CUST_ACCT.PARTY_ID      = PARTY.PARTY_ID
+            AND FUB.BU_ID               =PS.ORG_ID
+            AND (
+                (
+                  FUB.bu_name ) IN (:P_bu_name)
+              OR COALESCE (:P_bu_name,NULL) IS NULL )
+            
+            UNION
+            
+            SELECT
+              CUSTOMER_ID
+              ,PS.CUSTOMER_TRX_ID
+              , TRX_NUMBER
+              , NVL(
+              (
+                SELECT
+                  V2.TRX_NUMBER
+                FROM
+                  AR_RECEIVABLE_APPLICATIONS_ALL V1
+                  , RA_CUSTOMER_TRX_ALL V2
+                WHERE
+                  V1.APPLIED_CUSTOMER_TRX_ID = V2.CUSTOMER_TRX_ID
+                AND V1.CUSTOMER_TRX_ID       = PS.CUSTOMER_TRX_ID
+                AND V2.ORG_ID                = PS.ORG_ID
+                AND ROWNUM                   = 1) ,TRX_NUMBER ) REF_TRX
+              ,                -------------
+              NVL(
+              (
+                SELECT
+                  V2.CT_REFERENCE
+                FROM
+                  AR_RECEIVABLE_APPLICATIONS_ALL V1
+                  , RA_CUSTOMER_TRX_ALL V2
+                WHERE
+                  V1.APPLIED_CUSTOMER_TRX_ID = V2.CUSTOMER_TRX_ID
+                AND V1.CUSTOMER_TRX_ID       = PS.CUSTOMER_TRX_ID
+                AND V2.ORG_ID                = PS.ORG_ID
+                AND ROWNUM                   = 1) ,'' ) SO_REFERENCE
+              ,               ---------
+              NVL(
+              (
+                SELECT
+                  V2.TRX_DATE
+                FROM
+                  AR_RECEIVABLE_APPLICATIONS_ALL V1
+                  , RA_CUSTOMER_TRX_ALL V2
+                WHERE
+                  V1.APPLIED_CUSTOMER_TRX_ID = V2.CUSTOMER_TRX_ID
+                AND V1.CUSTOMER_TRX_ID       = PS.CUSTOMER_TRX_ID
+                AND V2.ORG_ID                = PS.ORG_ID
+                AND ROWNUM                   = 1) ,GL_DATE ) REF_TRX_DATE
+              ,              CLASS
+
+              , SUBSTR(CLASS,1,1) CLASS_SHORT
+              , NVL(PS.AMOUNT_DUE_ORIGINAL,0) AMOUNT_DUE_ORIGINAL
+              , NVL(PS.AMOUNT_DUE_ORIGINAL,0) CM_AMT
+              , ps.ORG_ID
+              ,RCT.NAME INVOICE_TYPE
+              ,nvl(PS.AMOUNT_APPLIED,0) AMOUNT_APPLIED
+              ,TO_CHAR(PS.DUE_DATE , 'DD-MM-YYYY', 'NLS_DATE_LANGUAGE =ENGLISH')DUE_DATE
+              ,TO_CHAR(PS.TRX_DATE , 'DD-MM-YYYY', 'NLS_DATE_LANGUAGE =ENGLISH')TRX_DATE
+              , CUST_ACCT.ACCOUNT_NUMBER AS CUST_NO
+              ,PARTY.PARTY_NAME CUST_NAME
+              -- ,(PS.AMOUNT_DUE_ORIGINAL+nvl(PS.AMOUNT_APPLIED,0))AMOUNT_DUE
+              ,PS.AMOUNT_DUE_REMAINING AMOUNT_DUE
+              ,'UNION 4'UNIONS
+              ,TO_DATE(TRUNC(:P_AS_OF_DATE))-PS.DUE_DATE DAYS_PAST_DUE
+              ,PS.EXCHANGE_RATE
+            FROM
+              AR_PAYMENT_SCHEDULES_ALL PS
+              , RA_CUST_TRX_TYPES_ALL RCT
+              , HZ_CUST_ACCOUNTS CUST_ACCT
+              , HZ_PARTIES PARTY
+              , FUN_ALL_BUSINESS_UNITS_V FUB
+            WHERE
+              1=1
+
+            AND UPPER(SUBSTR(CLASS,1,2)) = 'CM'
+
+            AND GL_DATE <= (:P_AS_OF_DATE)
+              -- AND GL_DATE >= (:P_AS_OF_DATE)
+            AND PS.CUST_TRX_TYPE_SEQ_ID =rct.CUST_TRX_TYPE_SEQ_ID
+            AND PS.CUSTOMER_ID          = CUST_ACCT.CUST_ACCOUNT_ID
+            AND CUST_ACCT.PARTY_ID      = PARTY.PARTY_ID
+            AND FUB.BU_ID               =PS.ORG_ID
+            AND (
+                (
+                  FUB.bu_name ) IN (:P_bu_name)
+              OR COALESCE (:P_bu_name,NULL) IS NULL )
+            AND PS.AMOUNT_DUE_REMAINING<>0
+            
+            UNION
+            
+            SELECT
+              ps.CUSTOMER_ID
+              ,PS.CUSTOMER_TRX_ID
+              , ps.TRX_NUMBER
+              , ps.TRX_NUMBER ORIGINAL_TRX
+              , '' SO_REFERENCE
+              , ps.GL_DATE
+              , ps.CLASS
+              , SUBSTR(ps.CLASS,1,1) CLASS_SHORT
+              , NVL(ps.AMOUNT_DUE_ORIGINAL,0)
+              , 0 CM_AMT
+              , ps.ORG_ID
+              ,RCT.NAME INVOICE_TYPE
+              ,nvl(PS.AMOUNT_APPLIED,0) AMOUNT_APPLIED
+              ,TO_CHAR(PS.DUE_DATE , 'DD-MM-YYYY', 'NLS_DATE_LANGUAGE =ENGLISH')DUE_DATE
+              ,TO_CHAR(PS.TRX_DATE , 'DD-MM-YYYY', 'NLS_DATE_LANGUAGE =ENGLISH')TRX_DATE
+              , CUST_ACCT.ACCOUNT_NUMBER AS CUST_NO
+              ,PARTY.PARTY_NAME CUST_NAME
+
+              ,PS.AMOUNT_DUE_REMAINING AMOUNT_DUE
+              ,'UNION 5'UNIONS
+              ,TO_DATE(TRUNC(:P_AS_OF_DATE))-PS.DUE_DATE DAYS_PAST_DUE
+              ,PS.EXCHANGE_RATE
+            FROM
+              AR_PAYMENT_SCHEDULES_ALL ps
+              , RA_CUST_TRX_TYPES_ALL RCT
+              , HZ_CUST_ACCOUNTS CUST_ACCT
+              , HZ_PARTIES PARTY
+              , FUN_ALL_BUSINESS_UNITS_V FUB
+            WHERE
+              1=1
+
+            AND UPPER(SUBSTR(CLASS,1,2)) = 'DM'
+
+            AND GL_DATE <= (:P_AS_OF_DATE)
+
+            AND PS.CUST_TRX_TYPE_SEQ_ID =rct.CUST_TRX_TYPE_SEQ_ID
+            AND PS.CUSTOMER_ID          = CUST_ACCT.CUST_ACCOUNT_ID
+            AND CUST_ACCT.PARTY_ID      = PARTY.PARTY_ID
+            AND FUB.BU_ID               =PS.ORG_ID
+            AND (
+                (
+                  FUB.bu_name ) IN (:P_bu_name)
+              OR COALESCE (:P_bu_name,NULL) IS NULL )
+            AND PS.AMOUNT_DUE_REMAINING <>0
+            
+            UNION
+            
+            SELECT
+              PS.CUSTOMER_ID
+              ,PS.CUSTOMER_TRX_ID
+              , AR_ADJ.ADJUSTMENT_NUMBER
+              , AR_ADJ.ADJUSTMENT_NUMBER ORIGINAL_TRX
+              , '' SO_REFERENCE
+              , AR_ADJ.APPLY_DATE
+              , PS.CLASS
+              , SUBSTR(PS.CLASS,1,1) CLASS_SHORT
+              , AR_ADJ.AMOUNT ADJUSTMENTS
+              , 0 CM_AMT
+              , PS.ORG_ID
+              ,RCT.NAME INVOICE_TYPE
+              ,nvl(PS.AMOUNT_APPLIED,0) AMOUNT_APPLIED
+              ,TO_CHAR(PS.DUE_DATE , 'DD-MM-YYYY', 'NLS_DATE_LANGUAGE =ENGLISH')DUE_DATE
+              ,TO_CHAR(PS.TRX_DATE , 'DD-MM-YYYY', 'NLS_DATE_LANGUAGE =ENGLISH')TRX_DATE
+              , CUST_ACCT.ACCOUNT_NUMBER AS CUST_NO
+              ,PARTY.PARTY_NAME CUST_NAME
+              ,(AR_ADJ.AMOUNT+nvl(PS.AMOUNT_APPLIED,0))AMOUNT_DUE
+              ,'UNION 6'UNIONS
+              ,TO_DATE(TRUNC(:P_AS_OF_DATE))-PS.DUE_DATE DAYS_PAST_DUE
+              ,PS.EXCHANGE_RATE
+            FROM
+              AR_ADJUSTMENTS_ALL AR_ADJ
+              , AR_PAYMENT_SCHEDULES_ALL PS
+              , RA_CUST_TRX_TYPES_ALL RCT
+              , HZ_CUST_ACCOUNTS CUST_ACCT
+              , HZ_PARTIES PARTY
+              , FUN_ALL_BUSINESS_UNITS_V FUB
+            WHERE
+              1=1
+
+            AND AR_ADJ.PAYMENT_SCHEDULE_ID = PS.PAYMENT_SCHEDULE_ID
+
+            AND AR_ADJ.APPLY_DATE <= (:P_AS_OF_DATE)
+
+            AND PS.CUST_TRX_TYPE_SEQ_ID =rct.CUST_TRX_TYPE_SEQ_ID
+            AND PS.CUSTOMER_ID          = CUST_ACCT.CUST_ACCOUNT_ID
+            AND CUST_ACCT.PARTY_ID      = PARTY.PARTY_ID
+            AND FUB.BU_ID               =PS.ORG_ID
+            AND (
+                (
+                  FUB.bu_name ) IN (:P_bu_name)
+              OR COALESCE (:P_bu_name,NULL) IS NULL )
+            
+            UNION
+            
+            SELECT
+              PS.CUSTOMER_ID
+              ,PS.CUSTOMER_TRX_ID
+              , PS.TRX_NUMBER
+              , NULL ORIGINAL_TRX
+              , '' SO_REFERENCE
+              , PS.GL_DATE
+              , PS.CLASS
+              , SUBSTR(PS.CLASS,1,1) CLASS_SHORT
+              , PS.AMOUNT_DUE_ORIGINAL
+              , 0 CM_AMT
+              , PS.ORG_ID
+              ,'Payment' INVOICE_TYPE
+              ,nvl(PS.AMOUNT_APPLIED,0) AMOUNT_APPLIED
+              ,TO_CHAR(PS.DUE_DATE , 'DD-MM-YYYY', 'NLS_DATE_LANGUAGE =ENGLISH')DUE_DATE
+              ,TO_CHAR(PS.TRX_DATE , 'DD-MM-YYYY', 'NLS_DATE_LANGUAGE =ENGLISH')TRX_DATE
+              , CUST_ACCT.ACCOUNT_NUMBER AS CUST_NO
+              ,PARTY.PARTY_NAME CUST_NAME
+              ,PS.AMOUNT_DUE_REMAINING AMOUNT_DUE
+              -- ,(PS.AMOUNT_DUE_ORIGINAL+nvl(PS.AMOUNT_APPLIED,0))AMOUNT_DUE
+              ,'UNION 7'UNIONS
+              ,TO_DATE(TRUNC(:P_AS_OF_DATE))-PS.DUE_DATE DAYS_PAST_DUE
+              ,PS.EXCHANGE_RATE
+            FROM
+              AR_PAYMENT_SCHEDULES_ALL PS
+              , HZ_CUST_ACCOUNTS CUST_ACCT
+              , HZ_PARTIES PARTY
+              , FUN_ALL_BUSINESS_UNITS_V FUB
+            WHERE
+              1                    =1
+            AND PS.GL_DATE         <= (:P_AS_OF_DATE)
+            AND PS.CUSTOMER_ID     = CUST_ACCT.CUST_ACCOUNT_ID
+            AND CUST_ACCT.PARTY_ID = PARTY.PARTY_ID
+            AND FUB.BU_ID          =PS.ORG_ID
+            AND PS.CLASS           = 'PMT'
+            AND (
+                (
+                  FUB.bu_name ) IN (:P_bu_name)
+              OR COALESCE (:P_bu_name,NULL) IS NULL )
+            AND PS.AMOUNT_DUE_REMAINING<>0 ) C )MAIN
+    group by
+      MAIN.TRX_NUMBER
+      ,MAIN.CLASS
+      ,MAIN.AMOUNT_DUE_ORIGINAL
+      ,MAIN.INVOICE_TYPE
+      ,MAIN.AMOUNT_APPLIED
+      ,MAIN.DUE_DATE
+      ,MAIN.TRX_DATE
+      ,MAIN.CUST_NO
+      ,MAIN.CUST_NAME
+      ,MAIN.AMOUNT_DUE
+      ,SO_REFERENCE
+      ,MAIN.GL_DATE
+      ,MAIN.Balance_Amt
+      ,MAIN.DAYS_PAST_DUE
+      ,MAIN.CUSTOMER_TRX_ID ) CUSTOMER
+      ,RA_CUSTOMER_TRX_ALL RCTA
+WHERE
+  1                          =1
+AND CUSTOMER.CUSTOMER_TRX_ID = RCTA.CUSTOMER_TRX_ID(+)
+  -- AND CUSTOMER.CUST_NO='410037'
+AND (
+    CUSTOMER.CUST_NO IN (:P_CUST_NO)
+  OR COALESCE(:P_CUST_NO, NULL) IS NULL )

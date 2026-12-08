@@ -1,0 +1,13 @@
+-- ============================================================
+-- REPORT  : Projects Customers (fragments-and-notes)
+-- MODULE  : 07_custom-and-unclassified / fragments-and-notes
+-- TABLES  : 
+-- PARAMS  : 
+-- VERSION : Oracle Fusion (legacy library, validate in your pod)
+-- STATUS  : LEGACY
+-- SOURCE  : 2026/Nov/new 614.sql (last saved 2026-11-25)
+-- FAMILY  : none (single query)
+-- TAGS    : projects, customers
+-- NOTE    : e-mails, pod hosts, passcodes and account literals were redacted in this copy
+-- ============================================================
+Customer ID, Customer Name and Project number columns are showing all values instead of the transaction linked values, due to that its showing duplicate lines.Customer ID, Customer Name and Project number columns are showing all values instead of the transaction linked values, due to that its showing duplicate lines.

@@ -1,0 +1,13 @@
+-- ============================================================
+-- REPORT  : Payments (receivables)
+-- MODULE  : 02_order-to-cash / receivables
+-- TABLES  : AR_PAYMENT_SCHEDULES_ALL
+-- PARAMS  : 
+-- VERSION : Oracle Fusion (legacy library, validate in your pod)
+-- STATUS  : LEGACY
+-- SOURCE  : 2025/new 208@2024-10-28_192109 (last saved 2025-07-28)
+-- FAMILY  : none (single query)
+-- TAGS    : payments
+-- NOTE    : e-mails, pod hosts, passcodes and account literals were redacted in this copy
+-- ============================================================
+select * from AR_PAYMENT_SCHEDULES_ALL where trx_number='23-091030'

@@ -1,0 +1,13 @@
+-- ============================================================
+-- REPORT  : Invoices (fragments-and-notes)
+-- MODULE  : 07_custom-and-unclassified / fragments-and-notes
+-- TABLES  : 
+-- PARAMS  : 
+-- VERSION : Oracle Fusion (legacy library, validate in your pod)
+-- STATUS  : LEGACY
+-- SOURCE  : 2026/Nov/new 1056.sql (last saved 2026-11-25)
+-- FAMILY  : none (single query)
+-- TAGS    : invoices
+-- NOTE    : e-mails, pod hosts, passcodes and account literals were redacted in this copy
+-- ============================================================
+The requirement is to build a report from Oracle Fusion Payables that matches the current report that is being sent out to Spend HQ from NetSuite. Business requires this report to analyze monthly spend data for the SpendHQ system. A custom report will be built in Fusion to extract invoice data. The business will extract the report and upload it to SpendHQ.

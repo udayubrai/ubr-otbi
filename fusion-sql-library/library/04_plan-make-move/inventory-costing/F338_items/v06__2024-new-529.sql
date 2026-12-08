@@ -1,0 +1,71 @@
+-- ============================================================
+-- REPORT  : Items (inventory-costing)
+-- MODULE  : 04_plan-make-move / inventory-costing
+-- TABLES  : CST_COST_BOOKS_VL, CST_COST_ELEMENTS_VL, CST_COST_ORGS_V, CST_LAYER_COSTS, CST_TRANSACTIONS, CST_VAL_UNITS_VL, EGP_SYSTEM_ITEMS_VL
+-- PARAMS  : 
+-- VERSION : Oracle Fusion (legacy library, validate in your pod)
+-- STATUS  : LEGACY
+-- SOURCE  : 2024/new 529.sql (last saved 2025-07-28)
+-- FAMILY  : F338 (variant)
+-- TAGS    : items
+-- NOTE    : e-mails, pod hosts, passcodes and account literals were redacted in this copy
+-- ============================================================
+SELECT
+  CCOV.COST_ORG_NAME
+  , CCBV.COST_BOOK_CODE
+  , CLC.TRANSACTION_ID
+  , CVUV.VAL_UNIT_CODE
+  , ESI.ITEM_NUMBER
+  , CT.TXN_SOURCE_DOC_NUMBER
+  , SUM(
+    CASE
+    WHEN
+      CCEV.COST_ELEMENT_TYPE = 'MATERIAL'
+    THEN
+      UNIT_COST
+    else
+      0
+    end) FOB_Cost
+  ,SUM (
+    CASE
+    WHEN
+      CCEV.COST_ELEMENT_TYPE = 'PROFIT_IN_INVENTORY'
+    THEN
+      UNIT_COST
+    else
+      0
+    end) Markup
+  , ct.TXN_SOURCE_DOC_TYPE
+  , ct.TXN_SOURCE_REF_DOC_TYPE
+  , ct.TXN_SOURCE_REF_DOC_NUMBER
+FROM
+  CST_LAYER_COSTS CLC
+  ,CST_COST_BOOKS_vl CCBV
+  ,CST_COST_ORGS_V CCOV
+  ,CST_COST_ELEMENTS_VL CCEV
+  ,CST_VAL_UNITS_VL CVUV
+  ,CST_TRANSACTIONS CT
+  ,EGP_SYSTEM_ITEMS_VL ESI
+WHERE
+  1                           =1
+AND CLC.COST_BOOK_ID          = CCBV.COST_BOOK_ID
+AND CLC.COST_ORG_ID           = CCOV.COST_ORG_ID
+AND CLC.COST_ELEMENT_ID       = CCEV.COST_ELEMENT_ID
+AND CLC.VAL_UNIT_ID           = CVUV.VAL_UNIT_ID
+AND CLC.TRANSACTION_ID        = CT.TRANSACTION_ID
+AND CT.INVENTORY_ITEM_ID      = ESI.INVENTORY_ITEM_ID
+AND CT.INVENTORY_ORG_ID       = ESI.ORGANIZATION_ID
+AND UPPER(CCOV.COST_ORG_NAME) = 'SN US OPS COST ORG'
+AND UPPER(CCBV.COST_BOOK_CODE)= 'SN US OPS COST BOOK'
+AND CT.TXN_SOURCE_REF_DOC_TYPE IN ('TO','PO')
+-- AND ESI.ITEM_NUMBER='NV752'
+GROUP BY
+  CCOV.COST_ORG_NAME
+  ,CCBV.COST_BOOK_CODE
+  ,CLC.TRANSACTION_ID
+  ,CVUV.VAL_UNIT_CODE
+  , ESI.ITEM_NUMBER
+  , CT.TXN_SOURCE_DOC_NUMBER
+  , CT.TXN_SOURCE_DOC_TYPE
+  , CT.TXN_SOURCE_REF_DOC_TYPE
+  , CT.TXN_SOURCE_REF_DOC_NUMBER

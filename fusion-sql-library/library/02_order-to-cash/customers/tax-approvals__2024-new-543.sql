@@ -1,0 +1,140 @@
+-- ============================================================
+-- REPORT  : Tax Approvals (customers)
+-- MODULE  : 02_order-to-cash / customers
+-- TABLES  : FND_LOOKUP_VALUES, HZ_CUST_ACCOUNTS, HZ_CUST_ACCT_SITES_ALL, HZ_CUST_SITE_USES_ALL, HZ_LOCATIONS, HZ_PARTIES, HZ_PARTY_SITES, ZX_PARTY_TAX_PROFILE
+-- PARAMS  : :P_ACCOUNT_NUMBER, :P_REGION, :P_SALES_CHANNEL, :P_SALES_PERSON
+-- VERSION : Oracle Fusion (legacy library, validate in your pod)
+-- STATUS  : LEGACY
+-- SOURCE  : 2024/new 543.sql (last saved 2025-07-28)
+-- FAMILY  : none (single query)
+-- TAGS    : tax, approvals
+-- NOTE    : e-mails, pod hosts, passcodes and account literals were redacted in this copy
+-- ============================================================
+/***************************************************************************
+REPORTNAME/DATAMODELNAME :SAVOLA CUSTOMER ACCOUNT DETAILS REPORT
+MODULE : AR
+PURPOSE:  SAVOLA CUSTOMER ACCOUNT DETAILS REPORT
+************************************************************************
+CHANGE HISTORY:
+************************************************************************
+** VER   DATE        AUTHOR               ---DESCRIPTION
+** --   --------       -------
+-------------------------------
+** 1   10 /12/23    SHIVANI KURLAPALLY  ---  INITIAL VERSION 1.0
+** 1   19 /02/24    UDAY BHASKAR         --- Added VAT NUmber, Price_list, CUSTOMER_CR_Number, CUSTOMER_CR_Expiry as per Faheem's mail
+** 1   19 /02/24    UDAY BHASKAR         --- Order by clause, ACCOUNT_TERMINATION_DATE to be null if value not entered, Layout changes
+***************************************************************************/
+With VAT_Number AS
+  (
+    SELECT
+      PartyTaxProfile.PARTY_ID
+      , to_number(PartyTaxProfile.REP_REGISTRATION_NUMBER) REGISTRATION_NUMBER
+    FROM
+      ZX_PARTY_TAX_PROFILE PartyTaxProfile
+    WHERE
+      1                                 =1
+    AND PartyTaxProfile.PARTY_TYPE_CODE = 'THIRD_PARTY')
+  , Price_list AS
+  (
+    SELECT
+      NAME
+      , PRICE_LIST_ID
+    FROM
+      QP_PRICE_LISTS_VL
+    where
+      STATUS_CODE='APPROVED' )
+-----------Main Query-----
+SELECT
+  HCAS.CUST_ACCOUNT_ID
+  , HCSU.SITE_USE_ID
+  ,HZP.PARTY_NAME      AS PARTY_NAME
+  , HCA.ACCOUNT_NUMBER AS ACCOUNT_NUMBER
+  , HCA.ACCOUNT_NAME ACCOUNT_DESCRIPTION
+  ,FLV.MEANING STATUS
+  ,HPS.PARTY_SITE_NUMBER SITE_NUMBER
+  ,HPS.PARTY_SITE_NAME SITE_NAME
+  , HCSU.LOCATION AS BILL_SITE_LOC
+  , A_BILL_LOC.ADDRESS1 BILL_TO_ADDRESS1
+  , A_BILL_LOC.ADDRESS2 BILL_TO_ADDRESS2
+  , A_BILL_LOC.ADDRESS3 BILL_TO_ADDRESS3
+  , A_BILL_LOC.ADDRESS4 BILL_TO_ADDRESS4
+  , A_BILL_LOC.CITY BILL_TO_CITY
+  , A_BILL_LOC.STATE BILL_TO_STATE
+  , A_BILL_LOC.PROVINCE BILL_TO_PROVINCE
+  , A_BILL_LOC.POSTAL_CODE BILL_TO_POSTAL_CODE
+  , A_BILL_LOC.COUNTRY BILL_TO_COUNTRY
+  , A_BILL_LOC.COUNTY BILL_TO_COUNTY
+  , A_BILL_LOC.SHORT_DESCRIPTION SHORT_DESCRIPTION
+  , A_BILL_LOC.DESCRIPTION DESCRIPTION
+  ,HCSU.SITE_USE_CODE
+  ,HCAS.ATTRIBUTE1 SALES_CHANNEL
+  ,HCSU.ATTRIBUTE2 SALES_PERSON
+  ,HCSU.ATTRIBUTE1 REGION
+  ,PL.NAME Customer_price_list
+  ,HCA.CUSTOMER_CLASS_CODE CUSTOMER_CLASS
+  ,HCA.ACCOUNT_ESTABLISHED_DATE ACCOUNT_ESTABLISHED_DATE
+  ,
+  case
+  when
+    (HCA.ACCOUNT_TERMINATION_DATE)>= SYSDATE+365
+  then
+    NULL
+  else
+    HCA.ACCOUNT_TERMINATION_DATE
+  end ACCOUNT_TERMINATION_DATE
+  ,HCA.ATTRIBUTE2 CUSTOMER_CATEGORY
+  ,HCA.ATTRIBUTE4 CUSTOMER_CR_Number
+  ,HCA.ATTRIBUTE_date1 CUSTOMER_CR_Expiry
+  ,FLV.VIEW_APPLICATION_ID
+  ,FLV.SET_ID
+  , VN.REGISTRATION_NUMBER AS VAT_Number
+  -- , NULL AS Customer_price_list
+FROM
+  HZ_CUST_SITE_USES_ALL HCSU
+  , HZ_CUST_ACCT_SITES_ALL HCAS
+  , HZ_CUST_ACCOUNTS HCA
+  , HZ_PARTIES HZP
+  , HZ_PARTY_SITES HPS
+  , HZ_LOCATIONS A_BILL_LOC
+  ,FND_LOOKUP_VALUES FLV
+  , VAT_Number VN
+  , Price_list PL
+WHERE
+  1                         = 1
+AND HZP.PARTY_TYPE          = 'ORGANIZATION'
+AND HCAS.CUST_ACCT_SITE_ID  = HCSU.CUST_ACCT_SITE_ID
+AND HCAS.CUST_ACCOUNT_ID    = HCA.CUST_ACCOUNT_ID
+AND HZP.PARTY_ID            = HCA.PARTY_ID
+AND HZP.PARTY_ID            = HPS.PARTY_ID
+AND HZP.PARTY_ID            = VN.PARTY_ID(+)
+AND HCAS.PARTY_SITE_ID      = HPS.PARTY_SITE_ID
+AND A_BILL_LOC.LOCATION_ID  = HPS.LOCATION_ID
+AND NVL(HCSU.STATUS,'A')    ='A'
+AND FLV.LOOKUP_CODE         =HCA.STATUS
+AND FLV.LOOKUP_TYPE         ='CODE_STATUS'
+AND FLV.LANGUAGE            ='US'
+AND FLV.VIEW_APPLICATION_ID =0
+AND FLV.SET_ID              =0
+  -- AND HCSU.SITE_USE_CODE        ='BILL_TO'
+AND to_number(HCSU.ATTRIBUTE3)=PL.PRICE_LIST_ID(+)
+  -- AND HCA.ACCOUNT_NUMBER     ='<ACCOUNT_NUMBER>'
+AND (
+    (
+      HCA.ACCOUNT_NUMBER ) IN (:P_ACCOUNT_NUMBER)
+  OR COALESCE(:P_ACCOUNT_NUMBER, NULL) IS NULL )
+AND (
+    (
+      HCSU.ATTRIBUTE1 ) IN (:P_REGION)
+  OR COALESCE(:P_REGION, NULL) IS NULL )
+AND (
+    (
+      HCSU.ATTRIBUTE2 ) IN (:P_SALES_PERSON)
+  OR COALESCE(:P_SALES_PERSON, NULL) IS NULL )
+AND (
+    (
+      HCAS.ATTRIBUTE1 ) IN (:P_SALES_CHANNEL)
+  OR COALESCE(:P_SALES_CHANNEL, NULL) IS NULL )
+Order by
+  HCA.ACCOUNT_NUMBER
+  , HPS.PARTY_SITE_NUMBER
+  , HCSU.SITE_USE_CODE

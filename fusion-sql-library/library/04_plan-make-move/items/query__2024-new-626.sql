@@ -1,0 +1,68 @@
+-- ============================================================
+-- REPORT  : Query (items)
+-- MODULE  : 04_plan-make-move / items
+-- TABLES  : EGP_CATEGORIES_VL, EGP_CATEGORY_SETS_VL, EGP_ITEM_CATEGORIES, EGP_SYSTEM_ITEMS, INV_ORG_PARAMETERS
+-- PARAMS  : :P_ORG
+-- VERSION : Oracle Fusion (legacy library, validate in your pod)
+-- STATUS  : LEGACY
+-- SOURCE  : 2024/new 626.sql (last saved 2025-07-28)
+-- FAMILY  : none (single query)
+-- TAGS    : query
+-- NOTE    : e-mails, pod hosts, passcodes and account literals were redacted in this copy
+-- ============================================================
+SELECT
+  ESI.ITEM_NUMBER ITEM_CODE
+  , ESI.DESCRIPTION ITEM_DESCRIPTION
+FROM
+  EGP_SYSTEM_ITEMS ESI
+  , INV_ORG_PARAMETERS IOP
+WHERE
+  1                    =1
+AND ESI.ORGANIZATION_ID=IOP.ORGANIZATION_ID
+AND IOP.ORGANIZATION_CODE=:P_ORG
+AND ESI.INVENTORY_ITEM_ID NOT IN
+  (
+    SELECT
+      INVENTORY_ITEM_ID
+    FROM
+      EGP_ITEM_CATEGORIES EIC
+      , EGP_CATEGORY_SETS_VL ECS
+    WHERE
+      1                     =1
+    AND EIC.CATEGORY_SET_ID = ECS.CATEGORY_SET_ID
+    AND EIC.ORGANIZATION_ID =IOP.ORGANIZATION_ID
+    AND UPPER(ECS.CATEGORY_SET_NAME) = ('INVENTORY AND COSTING CATALOG')
+
+	)
+AND UPPER(ESI.INVENTORY_ITEM_STATUS_CODE) NOT IN (UPPER('Inactive')
+                                                 ,UPPER('REQ_APRVL'))
+
+UNION
+
+SELECT
+  ESI.ITEM_NUMBER ITEM_CODE
+  , ESI.DESCRIPTION ITEM_DESCRIPTION
+FROM
+  EGP_SYSTEM_ITEMS ESI
+  , INV_ORG_PARAMETERS IOP
+WHERE
+  1                    =1
+AND ESI.ORGANIZATION_ID=IOP.ORGANIZATION_ID
+AND IOP.ORGANIZATION_CODE=:P_ORG
+AND ESI.INVENTORY_ITEM_ID IN
+  (
+    SELECT
+      INVENTORY_ITEM_ID
+    FROM
+      EGP_ITEM_CATEGORIES EIC
+      , EGP_CATEGORY_SETS_VL ECS
+      , EGP_CATEGORIES_VL ECV
+    WHERE
+      1                     =1
+    AND EIC.CATEGORY_SET_ID = ECS.CATEGORY_SET_ID
+    AND EIC.ORGANIZATION_ID =IOP.ORGANIZATION_ID
+    AND EIC.CATEGORY_ID     = ECV.CATEGORY_ID
+    AND UPPER(ECS.CATEGORY_SET_NAME) = ('INVENTORY AND COSTING CATALOG')
+    AND upper(ECV.CATEGORY_CODE)=upper('Default') )
+AND UPPER(ESI.INVENTORY_ITEM_STATUS_CODE) NOT IN (UPPER('Inactive')
+                                                 ,UPPER('REQ_APRVL'))

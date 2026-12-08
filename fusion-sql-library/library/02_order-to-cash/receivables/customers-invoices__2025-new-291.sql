@@ -1,0 +1,13 @@
+-- ============================================================
+-- REPORT  : Customers Invoices (receivables)
+-- MODULE  : 02_order-to-cash / receivables
+-- TABLES  : RA_CUSTOMER_TRX_LINES_ALL
+-- PARAMS  : 
+-- VERSION : Oracle Fusion (legacy library, validate in your pod)
+-- STATUS  : LEGACY
+-- SOURCE  : 2025/new 291@2025-01-31_135849 (last saved 2025-07-28)
+-- FAMILY  : none (single query)
+-- TAGS    : customers, invoices
+-- NOTE    : e-mails, pod hosts, passcodes and account literals were redacted in this copy
+-- ============================================================
+select * from ra_customer_trx_lines_all where customer_trx_id=32001

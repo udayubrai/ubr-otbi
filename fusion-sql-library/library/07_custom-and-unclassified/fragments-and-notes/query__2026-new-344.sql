@@ -1,0 +1,74 @@
+-- ============================================================
+-- REPORT  : Query (fragments-and-notes)
+-- MODULE  : 07_custom-and-unclassified / fragments-and-notes
+-- TABLES  : 
+-- PARAMS  : 
+-- VERSION : Oracle Fusion (legacy library, validate in your pod)
+-- STATUS  : LEGACY
+-- SOURCE  : 2026/new 344.sql (last saved 2026-11-13)
+-- FAMILY  : none (single query)
+-- TAGS    : query
+-- NOTE    : e-mails, pod hosts, passcodes and account literals were redacted in this copy
+-- ============================================================
+--*----------------------------------------------------------------------------------------------*
+--*$*$ M O D I F I C A T I O N   L O G
+--*----------------------------------------------------------------------------------------------*
+--* Date        Programmer           Change Req#  Description
+--* ----------  -------------------  ----------   -------------------------------------------------------*
+--* 01 Jan 2026 Uday 								New Report	
+--* ----------  ------------ ------  ------------ -------------------------------------------------------*
+select * 
+       -- FABU.BU_NAME        AS Business_Unit
+       -- QPL.NAME          AS Price_List_Name
+     -- , QPL.DESCRIPTION   AS Description
+     -- , qpl.status_code   AS Price_List_Status
+     -- , QPL.START_DATE    AS Start_Date_Header_Level
+     -- , QPL.END_DATE      AS End_Date_Header_Level
+     -- , QPL.CURRENCY_CODE AS Currency
+     -- , QPL.PRICE_LIST_ID
+     -- , QPL.CHARGE_DEFINITION_ID
+       -- , ESIB.ITEM_NUMBER    AS Item_Number
+       -- , esib.description    AS item_desc
+     -- , QPLC.BASE_PRICE AS Base_Price
+     -- , QPLC.START_DATE AS Start_Date
+     -- , QPLC.END_DATE   AS End_Date
+     -- , QPLC.CREATED_BY
+     -- , QPLC.CREATION_DATE
+     -- , QPLC.LAST_UPDATED_BY
+     -- , QPLC.LAST_UPDATE_DATE
+     -- , QPLC.PRICE_PERIODICITY_CODE
+     -- , QCD.PRICE_TYPE_CODE
+     -- , QCD.CHARGE_TYPE_CODE
+     -- , QCD.CHARGE_SUBTYPE_CODE
+     -- , QCD.NAME        DEFINITIONS_NAME
+     -- , QCD.DESCRIPTION DEFINITIONS_DESCRIPTION
+     -- , QPLI.PRICE_LIST_ITEM_ID
+
+       -- , ESIB.INVENTORY_ITEM_ID
+FROM   
+-- QP_PRICE_LIST_CHARGES QPLC
+       -- , INV_ORG_PARAMETERS_V     IOP
+       -- , FUN_ALL_BUSINESS_UNITS_V FABU
+       -- , EGP_SYSTEM_ITEMS_V       ESIB
+      -- QP_PRICE_LIST_ITEMS      QPLI
+      QP_PRICE_LISTS_VL        QPL
+     -- , QP_CHARGE_DEFINITIONS_VL QCD
+WHERE  1                 =1
+-- AND    QPL.PRICE_LIST_ID = QPLI.PRICE_LIST_ID
+       -- AND      QPLI.ITEM_ID            = ESIB.INVENTORY_ITEM_ID
+-- AND    QPLI.ITEM_ID = 300000045299161
+       -- AND      QPL.ORG_ID              = FABU.BU_ID
+       -- AND      ESIB.ORGANIZATION_ID    = IOP.ORGANIZATION_ID
+       -- AND      FABU.BU_ID              = IOP.BUSINESS_UNIT_ID
+-- AND    QPLI.PRICE_LIST_ITEM_ID = QPLC.PARENT_ENTITY_ID(+)
+-- AND    QPL.CHARGE_DEFINITION_ID= qcd.CHARGE_DEFINITION_ID
+-- AND    QPL.STATUS_CODE         = 'APPROVED'
+AND QPL.PRICE_LIST_ID in (300000044266398, 300000044266400)
+       -- AND      (
+       -- FABU.BU_NAME in(:P_BU_NAME)
+       -- OR COALESCE(:P_BU_NAME,NULL)IS NULL )
+       -- AND      (
+       -- ESIB.ITEM_NUMBER in(:P_ITEM_NAME)
+       -- OR COALESCE(:P_ITEM_NAME,NULL)IS NULL )
+       -- order by FABU.BU_NAME
+       -- , ESIB.ITEM_NUMBER

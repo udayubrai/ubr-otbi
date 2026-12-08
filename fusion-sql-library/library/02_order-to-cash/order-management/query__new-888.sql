@@ -1,0 +1,13 @@
+-- ============================================================
+-- REPORT  : Query (order-management)
+-- MODULE  : 02_order-to-cash / order-management
+-- TABLES  : DOO_ORDER_HEADERS_ALL_INT
+-- PARAMS  : :P_LOADREQUESTID
+-- VERSION : Oracle Fusion (legacy library, validate in your pod)
+-- STATUS  : LEGACY
+-- SOURCE  : new 888.sql (last saved 2025-07-28)
+-- FAMILY  : none (single query)
+-- TAGS    : query
+-- NOTE    : e-mails, pod hosts, passcodes and account literals were redacted in this copy
+-- ============================================================
+select * from doo_order_headers_all_int dohai where 1=1 AND dohai.load_request_id       = nvl(:P_LOADREQUESTID, dohai.load_request_id)

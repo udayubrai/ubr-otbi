@@ -1,0 +1,13 @@
+-- ============================================================
+-- REPORT  : Assets (fragments-and-notes)
+-- MODULE  : 07_custom-and-unclassified / fragments-and-notes
+-- TABLES  : 
+-- PARAMS  : :W
+-- VERSION : Oracle Fusion (legacy library, validate in your pod)
+-- STATUS  : LEGACY
+-- SOURCE  : 2024/new 9.sql (last saved 2025-07-28)
+-- FAMILY  : none (single query)
+-- TAGS    : assets
+-- NOTE    : e-mails, pod hosts, passcodes and account literals were redacted in this copy
+-- ============================================================
+https://europro365.sharepoint.com/:w:/r/sites/HK2/NA_ERP/Shared%20Documents/04.%20Build/Reporting/MD070/Finance/MD070_FIN_RPT_186_Fixed%20Asset%20Report.docx?d=w3c3250a56a664494b7330233ed780fa7&csf=1&web=1&e=tEiS9d

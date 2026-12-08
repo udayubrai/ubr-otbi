@@ -1,0 +1,13 @@
+-- ============================================================
+-- REPORT  : Sales Orders (order-management)
+-- MODULE  : 02_order-to-cash / order-management
+-- TABLES  : DOO_HEADERS_ALL
+-- PARAMS  : 
+-- VERSION : Oracle Fusion (legacy library, validate in your pod)
+-- STATUS  : LEGACY
+-- SOURCE  : 2025/new 190@2024-10-17_133344 (last saved 2025-07-28)
+-- FAMILY  : none (single query)
+-- TAGS    : sales-orders
+-- NOTE    : e-mails, pod hosts, passcodes and account literals were redacted in this copy
+-- ============================================================
+select distinct ORDER_TYPE_CODE from  DOO_HEADERS_ALL 

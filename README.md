@@ -4,6 +4,13 @@ Training material for an advanced Oracle Transactional Business Intelligence (OT
 
 > Client confidential. Keep this repository private.
 
+## Fusion SQL Library (`fusion-sql-library/`)
+
+A reusable library of 3,189 Oracle Fusion SQL queries, organised by business process
+(record-to-report, order-to-cash, procure-to-pay, …), with families of variants grouped under a master query,
+a searchable catalog, and Claude Code skills (`/find-sql`, `/review-fusion-sql`, `/new-bip-report`).
+See [`fusion-sql-library/README.md`](fusion-sql-library/README.md).
+
 ## Documents (`docs/`)
 
 | File | What it is |

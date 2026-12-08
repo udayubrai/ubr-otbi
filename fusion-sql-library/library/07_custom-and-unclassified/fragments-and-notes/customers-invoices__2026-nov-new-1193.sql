@@ -1,0 +1,13 @@
+-- ============================================================
+-- REPORT  : Customers Invoices (fragments-and-notes)
+-- MODULE  : 07_custom-and-unclassified / fragments-and-notes
+-- TABLES  : 
+-- PARAMS  : 
+-- VERSION : Oracle Fusion (legacy library, validate in your pod)
+-- STATUS  : LEGACY
+-- SOURCE  : 2026/Nov/new 1193.sql (last saved 2026-11-25)
+-- FAMILY  : none (single query)
+-- TAGS    : customers, invoices
+-- NOTE    : e-mails, pod hosts, passcodes and account literals were redacted in this copy
+-- ============================================================
+Fixing the bugs on assigned reports AR Invoice , Ingredient substitute, Order Fill, Customer order efficiency  

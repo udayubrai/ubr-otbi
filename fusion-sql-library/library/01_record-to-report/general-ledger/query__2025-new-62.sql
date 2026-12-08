@@ -1,0 +1,13 @@
+-- ============================================================
+-- REPORT  : Query (general-ledger)
+-- MODULE  : 01_record-to-report / general-ledger
+-- TABLES  : GL_COA_MAP_ROLLUP_RULES
+-- PARAMS  : 
+-- VERSION : Oracle Fusion (legacy library, validate in your pod)
+-- STATUS  : LEGACY
+-- SOURCE  : 2025/new 62@2024-09-11_192603 (last saved 2025-07-28)
+-- FAMILY  : none (single query)
+-- TAGS    : query
+-- NOTE    : e-mails, pod hosts, passcodes and account literals were redacted in this copy
+-- ============================================================
+select * from GL_COA_MAP_ROLLUP_RULES

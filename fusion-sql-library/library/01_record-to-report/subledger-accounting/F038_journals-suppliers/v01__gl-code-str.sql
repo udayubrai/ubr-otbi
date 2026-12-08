@@ -1,0 +1,317 @@
+-- ============================================================
+-- REPORT  : Journals Receipts (subledger-accounting)
+-- MODULE  : 01_record-to-report / subledger-accounting
+-- TABLES  : FND_APPLICATION_VL, GL_IMPORT_REFERENCES, GL_JE_BATCHES, GL_JE_HEADERS, GL_JE_LINES, HZ_CUST_ACCOUNTS, HZ_CUST_ACCT_SITES_ALL, HZ_CUST_SITE_USES_ALL, HZ_PARTIES, HZ_PARTY_SITES, JE_LINE_NUM, POZ_SUPPLIER_SITES_ALL_M, POZ_SUPPLIERS_V, XLA_AE_HEADERS, XLA_AE_LINES, XLA_EVENT_CLASSES_TL, XLA_EVENT_TYPES_TL, XLA_EVENTS, XLA_GL_LEDGERS_V, XLA_LOOKUPS, XLA_TRANSACTION_ENTITIES, XLE_ENTITY_PROFILES
+-- PARAMS  : :P_APP_NAME, :P_LEDGER_NAME, :P_PERIOD_NAME
+-- VERSION : Oracle Fusion (legacy library, validate in your pod)
+-- STATUS  : LEGACY
+-- SOURCE  : GL_code_str.sql (last saved 2025-07-28)
+-- FAMILY  : F038 (variant)
+-- TAGS    : journals, receipts
+-- NOTE    : e-mails, pod hosts, passcodes and account literals were redacted in this copy
+-- ============================================================
+select
+  substr(A.Receipt,1,instr(A.Receipt,chr(32))-1) Receipt_No
+  , A.header_description
+  , replace(A.Receipt,chr(32),'*' ) repl_str
+  , instr(A.Receipt,' ') intrs
+  , A.Receipt asci
+  , ascii(substr(A.Receipt,8,1)) ts
+FROM
+  (
+    SELECT
+      /*+ leading(ir,l,h) cardinality(ir,10) use_hash(lk5,lk7) */
+      --Removed distinct on 07052019 instead the views were used from Apps_Appl instead of xla schema
+      --DISTINCT --Added on 05052019  Until fixing the below view as it gives 2 records
+      --xla.xla_event_types_tl et,
+      --xla.xla_event_classes_tl ec,
+      ir.je_header_id
+      , ir.je_line_num
+      , l.code_combination_id
+      -- , fnd_flex_ext.get_segs ('SQLGL', 'GL#', gl.chart_of_accounts_id, l.code_combination_id) account
+      , (FND_FLEX_XML_PUBLISHER_APIS.PROCESS_KFF_COMBINATION_1('FLEXFIELD','GL','GL#',gl.CHART_OF_ACCOUNTS_ID,NULL,L.CODE_COMBINATION_ID,'ALL','Y','VALUE')) AS CONCATENATED_SEG
+      , ((FND_FLEX_XML_PUBLISHER_APIS.PROCESS_KFF_COMBINATION_1('FLEXFIELD','GL','GL#',gl.CHART_OF_ACCOUNTS_ID,NULL,L.CODE_COMBINATION_ID,'ALL','Y','FULL_DESCRIPTION'))) ACCT_DESC
+      /* xla_oa_functions_pkg.get_ccid_description (
+      gl.chart_of_accounts_id,
+      l.code_combination_id)
+      account_description,*/
+      , l.accounting_class_code
+      , NVL (lk7.meaning, l.accounting_class_code) accounting_class
+      , NULL completion_acct_seq_name
+      , h.completion_acct_seq_value
+      , h.completion_acct_seq_version_id completion_acct_seq_ver_id
+      , NULL completion_acct_seq_ver_name
+      , h.balance_type_code
+      , NULL balance_type
+      , h.budget_version_id
+      ,
+      -- bud.budget_name,
+      h.completed_date
+      , l.accounted_dr
+      , l.accounted_cr
+      , l.created_by
+      , NULL created_by_user
+      , l.creation_date
+      , l.currency_code
+      , l.description line_description
+      , h.doc_sequence_id
+      , NULL doc_sequence_name
+      , h.doc_sequence_value
+      , l.encumbrance_type_id
+      , NULL encumbrance_type
+      , l.entered_dr
+      , l.entered_cr
+      , et.event_class_code
+      , ec.name event_class
+      ,
+      -- ue.user_name                                     event_created_by_user,
+      e.creation_date event_creation_date
+        , e.event_date
+        , et.name event_type
+        , e.event_number
+        , l.currency_conversion_date
+        , l.currency_conversion_rate
+        , l.currency_conversion_type
+        , NULL user_conversion_type
+        , DECODE (gl.enable_budgetary_control_flag
+        , 'N', NULL
+          , lk5.meaning) funds_status
+        , NVL (h.funds_status_code, DECODE (gl.enable_budgetary_control_flag
+        , 'REQUIRED', NULL)) funds_status_code
+      , h.accounting_date
+        , l.gl_sl_link_id
+        , l.gl_sl_link_table
+        , h.period_name
+        , h.description header_description
+        , h.je_category_name
+        , NULL user_je_cat_name
+        , h.ae_header_id
+        , jeh.NAME journal_entry_name
+        , gl.currency_code ledger_currency
+        , h.ledger_id
+        , gl.name ledger_name
+        , te.legal_entity_id
+        , le.name legal_entity_name
+        , le.legal_entity_identifier legal_entity_taxpayer_id
+        , l.ae_line_num
+        , h.product_rule_type_code
+        , NULL prod_rule_type_dsp
+        , h.product_rule_code
+        , NULL prod_rule_name
+        , h.product_rule_version prod_rule_version
+        , l.jgzz_recon_ref
+        , h.reference_date
+        , NULL close_acct_seq_name
+        , h.close_acct_seq_value
+        , h.close_acct_seq_version_id close_acct_seq_ver_id
+        , NULL close_acct_seq_ver_name
+        , l.statistical_amount
+        , h.event_type_code
+        , h.accounting_entry_status_code
+        , NULL ae_status
+        , h.accounting_entry_type_code
+        , NULL ae_type
+        , DECODE (l.party_type_code
+        , 'C', l.party_id) customer_id
+      , (
+        select
+          hp.PARTY_NAME
+        from
+          hz_cust_accounts hca
+          , hz_parties HP
+        where
+          hca.CUST_ACCOUNT_ID=l.party_id
+        and hca.party_id     =hp.party_id
+        and l.party_type_code='C') customer_name
+      , (
+        select
+          hca.ACCOUNT_NUMBER
+        from
+          hz_cust_accounts hca
+        where
+          hca.CUST_ACCOUNT_ID=l.party_id
+        and l.party_type_code='C') customer_number
+        , NULL customer_taxpayer_id
+        , DECODE (l.party_type_code
+        , 'C', l.party_site_id) customer_site_id
+      , (
+        select
+          hps.PARTY_SITE_NUMBER
+        from
+          HZ_PARTY_SITES hps
+          , HZ_CUST_ACCT_SITES_ALL hcas
+          , hz_cust_site_uses_all hcsu
+        where
+          hcsu.site_use_id        =l.party_site_id
+        and hps.party_site_id     = hcas.party_site_id
+        AND hcas.cust_acct_site_id= hcsu.cust_acct_site_id
+        and l.party_type_code     ='C' ) customer_site_name
+      , l.party_type_code
+      , NULL party_type_dsp
+      , h.gl_transfer_date
+      , h.gl_transfer_status_code
+      , NULL gl_transfer_status
+      , l.ussgl_transaction_code
+      , e.created_by event_created_by
+      , te.transaction_number
+      , et.entity_code
+      , (
+        select
+          name
+        from
+          gl_je_batches b
+        where
+          jeh.je_batch_id = b.je_batch_id)batch_name
+      , h.application_id
+      , app.application_name
+      , te.source_id_int_1
+      , te.source_id_int_2
+      , te.source_id_int_3
+      , te.source_id_int_4
+      , te.source_id_char_1
+      , te.source_id_char_2
+      , te.source_id_char_3
+      , te.source_id_char_4
+      , h.event_id
+      , te.security_id_int_1
+      , te.security_id_int_2
+      , te.security_id_int_3
+      , te.security_id_char_1
+      , te.security_id_char_2
+      , te.security_id_char_3
+      , te.valuation_method
+      , (
+        select
+          VENDOR_NAME
+        from
+          poz_suppliers_v
+        where
+          vendor_id          =l.party_id
+        and l.party_type_code='S') supplier_name
+      , (
+        select
+          segment1
+        from
+          poz_suppliers_v
+        where
+          vendor_id          =l.party_id
+        and l.party_type_code='S') supplier_number
+      , NULL supplier_taxpayer_id
+      , (
+        select
+          VENDOR_SITE_CODE
+        from
+          POZ_SUPPLIER_SITES_ALL_M
+        where
+          Vendor_SITE_ID     =l.party_site_id
+        and l.party_type_code='S') supplier_site_name
+        , DECODE (l.party_type_code
+        , 'S', l.party_id) supplier_id
+      , DECODE (l.party_type_code
+        , 'S', l.party_site_id) supplier_site_id
+      , 'N' populate_hdr_flag
+      , 'N' populate_line_flag
+      , 'N' populate_gl_flag
+      , 'N' populate_seq_flag
+      , 'N' populate_supp_flag
+      , 'N' populate_cust_flag
+      , NULL balancing_seg
+      , NULL management_seg
+      , NULL cost_center_seg
+      , NULL natural_acct_seg
+      , h.parent_ae_header_id
+      , h.parent_ae_line_num
+      , te.ledger_id trx_ledger_id
+      , l.displayed_line_number
+      ,
+      --REMOVED ALL NULL Columns
+      h.upg_batch_id
+      ,
+      case
+      when
+        h.je_category_name='Purchase Invoices'
+        and h.description like '%PO%'
+      then
+        substr((h.description),(instr(h.description,'PO')-1),14)
+      else
+        null
+      end PO
+      ,
+      case
+      when
+        h.je_category_name='Purchase Invoices'
+        and h.description like '%R#%' and h.description not like '%MTR#%'
+      then
+        substr((h.description),(instr(h.description,'R#')),30)
+      else
+        null
+      end Receipt
+    FROM
+      xla_ae_headers h
+      , xla_ae_lines l
+      , xla_events e
+      , xla_transaction_entities te
+      , xla_gl_ledgers_v gl
+      ,
+      --gl_budget_versions             bud,
+      xle_entity_profiles le
+      ,
+      --PER_userS                       ue,
+      fnd_application_vl app
+      , xla_event_types_tl et
+      , --xla.xla_event_types_tl  changed on 07052019 from xla schema to apps_appl
+      xla_event_classes_tl ec
+      , --xla.xla_event_classes_tl changed on 07052019 from xla schema to apps_appl
+      xla_lookups lk5
+      , xla_lookups lk7
+      , gl_import_references ir
+      ,GL_JE_HEADERS jeh
+      ,gl_je_lines jel
+    WHERE
+      gl.ledger_id = h.ledger_id
+      -- AND bud.budget_version_id(+) = h.budget_version_id
+    AND le.legal_entity_id(+) = te.legal_entity_id
+      -- AND ue.user_id = e.created_by
+    AND ec.application_id   = et.application_id
+    AND ec.entity_code      = et.entity_code
+    AND ec.event_class_code = et.event_class_code
+    AND ec.language         = USERENV ('LANG')
+    AND et.application_id   = h.application_id
+    AND et.entity_code      = te.entity_code
+    AND e.entity_id         = te.entity_id
+    AND e.application_id    = te.application_id
+    AND e.application_id    = et.application_id
+    AND e.event_type_code   = et.event_type_code
+    AND et.event_type_code  = h.event_type_code
+    AND et.language         = USERENV ('LANG')
+    AND app.application_id  = h.application_id
+    AND et.application_id   = te.application_id
+    AND te.application_id   = h.application_id
+    AND te.entity_id        = h.entity_id
+    AND e.event_id          = h.event_id
+    AND e.application_id    = h.application_id
+    AND h.ae_header_id      = l.ae_header_id
+    AND h.application_id    = l.application_id
+    AND lk5.lookup_code     = NVL (h.funds_status_code, 'REQUIRED')
+    AND lk5.lookup_type     = 'XLA_FUNDS_STATUS'
+    AND lk7.lookup_code(+)  = l.accounting_class_code
+    AND lk7.lookup_type(+)  = 'XLA_ACCOUNTING_CLASS'
+    AND l.gl_sl_link_id     = ir.gl_sl_link_id
+    AND l.gl_sl_link_table  = ir.gl_sl_link_table
+    AND ir.je_header_id     =jel.je_header_id(+)
+    AND ir.je_line_num      =jel.je_line_num( +)
+    AND jeh.je_header_id    = jel.je_header_id
+      -- AND h.budget_version_id is not null
+      -- and app.application_name='Payables'
+    AND (
+        NVL (NVL (l.accounted_cr, l.accounted_dr), 0) <> 0
+      OR fnd_profile.VALUE ('XLA_SHOW_ZERO_AMT_JRNL') = 'Y')
+    AND (
+        app.application_name IN (:P_App_Name)
+      OR 'ALL'               IN ('ALL' || :P_App_Name))
+    AND (
+        h.period_name IN (:P_Period_Name)
+      OR 'ALL'        IN ('ALL' || :P_Period_Name))
+    AND (
+        gl.name IN (:P_Ledger_Name)
+      OR 'ALL'  IN ('ALL' || :P_Ledger_Name)) )A

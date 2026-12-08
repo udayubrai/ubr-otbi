@@ -1,0 +1,13 @@
+-- ============================================================
+-- REPORT  : Receipts (receivables)
+-- MODULE  : 02_order-to-cash / receivables
+-- TABLES  : AR_CASH_RECEIPTS_ALL
+-- PARAMS  : 
+-- VERSION : Oracle Fusion (legacy library, validate in your pod)
+-- STATUS  : LEGACY
+-- SOURCE  : 2025/new 90@2024-09-19_180707 (last saved 2025-07-28)
+-- FAMILY  : none (single query)
+-- TAGS    : receipts
+-- NOTE    : e-mails, pod hosts, passcodes and account literals were redacted in this copy
+-- ============================================================
+select * from AR_CASH_RECEIPTS_ALL where RECEIPT_NUMBER = '108763109210258-0'

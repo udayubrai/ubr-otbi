@@ -1,0 +1,13 @@
+-- ============================================================
+-- REPORT  : Query (subledger-accounting)
+-- MODULE  : 01_record-to-report / subledger-accounting
+-- TABLES  : XLA_DISTRIBUTION_LINKS
+-- PARAMS  : 
+-- VERSION : Oracle Fusion (legacy library, validate in your pod)
+-- STATUS  : LEGACY
+-- SOURCE  : 2026/Nov/new 654.sql (last saved 2026-11-25)
+-- FAMILY  : none (single query)
+-- TAGS    : query
+-- NOTE    : e-mails, pod hosts, passcodes and account literals were redacted in this copy
+-- ============================================================
+select * from xla_distribution_links where source_distribution_id_num_1 = 31069 and ACCOUNTING_LINE_CODE='INVENTORY_VALUATION'

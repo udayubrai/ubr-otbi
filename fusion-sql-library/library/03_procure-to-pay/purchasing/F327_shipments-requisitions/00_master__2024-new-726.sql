@@ -1,0 +1,285 @@
+-- ============================================================
+-- REPORT  : Shipments Requisitions (purchasing)
+-- MODULE  : 03_procure-to-pay / purchasing
+-- TABLES  : EGO_ITEM_EFF_B, EGP_SYSTEM_ITEMS_VL, FND_LOOKUP_VALUES_VL, FND_LOOKUPS, FUN_FIN_BUSINESS_UNITS_V, HR_LOCATIONS_ALL, HR_ORGANIZATION_UNITS_F_TL, HZ_PARTIES, INV_ORGANIZATION_DEFINITIONS_V, PER_PERSON_NAMES_F, PER_PERSON_NAMES_F_V, PO_DISTRIBUTIONS_ALL, PO_HEADERS_ALL, PO_LINE_LOCATIONS_ALL, PO_LINE_TYPES_VL, PO_LINES_ALL, PO_VERSIONS, POR_REQUISITION_HEADERS_ALL, POR_REQUISITION_LINES_ALL, POZ_SUPPLIER_SITES_ALL_M, POZ_SUPPLIERS_V, WSH_CARRIERS
+-- PARAMS  : :P_FROM_DATE, :P_TO_DATE
+-- VERSION : Oracle Fusion (legacy library, validate in your pod)
+-- STATUS  : LEGACY
+-- SOURCE  : 2024/new 726.sql (last saved 2025-07-28)
+-- FAMILY  : F327 (master)
+-- TAGS    : shipments, requisitions
+-- NOTE    : e-mails, pod hosts, passcodes and account literals were redacted in this copy
+-- ============================================================
+/* Header
+****************************************************************************************
+Report Name: MASS PO UPDATE
+Changes:
+__________________________________________________________________
+Ver.   Date                  DESCRIPTION                           by                      Ticket#       Requester
+_________________________________________________________________
+1.0   08-01-2024          MASS PO UPDATE                          VIJAY SAMEER
+1.1   22-01-2024          PO_LINE_ID                              SANDEEP SRI
+1.2   23-01-2024          header.CURRENCY_CODE,line_location_id   SANDEEP SRI
+1.3   25-01-2024          REIGHT_TERMS                            SANDEEP SRI
+1.4   30-01-2024          Change Order                            VIJAY SAMEER
+1.5   16-02-2024          Added Item_Description                  VIJAY SAMEER
+__________________________________________________________________    ****************************************************************************************
+*/
+WITH    MASTER_ITEM_PRODUCT_FAMILY AS
+  (
+    SELECT
+      *
+    FROM
+      (
+        SELECT
+          e.inventory_item_id
+          , e.organization_id
+          , e.ATTRIBUTE_CHAR5 MASTER_ITEM_PRODUCT_FAMILY
+          , e.category_code
+          , ROW_NUMBER() OVER
+                              (
+                                PARTITION BY organization_id
+                                  , inventory_item_id
+                                ORDER BY version_start_date DESC
+                              )
+          AS row_num
+          , e.LAST_UPDATE_DATE
+        FROM
+          EGO_ITEM_EFF_B e
+        WHERE
+          UPPER(e.context_code) IN ( 'PRODUCT DEVELOPMENT' )
+        AND implementation_date IS NOT NULL
+          -- AND organization_id               = :p_morg
+        AND acd_type = 'PROD'
+        AND SYSDATE BETWEEN version_start_date AND NVL(version_end_date, SYSDATE + 1) )
+    WHERE
+      row_num = 1)
+  ,Agreement AS
+  (
+    SELECT
+      header.po_header_id
+      , lines.UNIT_PRICE AGREED_PRICE
+      , lines.PO_LINE_ID
+      , Header.SEGMENT1 AGREEMENT
+      -- , loc.QUANTITY_RECEIVED RECEIVED_QUANTITY
+      , (PO_CORE_S.get_ga_line_quantity_released(lines.PO_LINE_ID)) AS RECEIVED_QUANTITY
+    FROM
+      PO_LINES_ALL lines
+      , PO_HEADERS_ALL Header
+      -- , PO_LINE_LOCATIONS_ALL loc
+    WHERE
+      lines.PO_HEADER_ID = Header.PO_HEADER_ID
+      -- AND lines.po_line_id = loc.po_line_id
+    AND Header.type_lookup_code IN ('BLANKET'
+                                   , 'CONTRACT'))
+SELECT
+  header.po_header_id
+  , header.segment1 Order_Number
+  , (
+    SELECT
+      MEANING
+    FROM
+      fnd_lookup_values_vl
+    WHERE
+      LOOKUP_TYPE   ='ORDER_STATUS'
+    AND LOOKUP_CODE = header.document_status) Status
+  , supplier.vendor_name Supplier
+  , suppliersite.vendor_site_code Supplier_Site
+  , TO_CHAR(header.creation_date ,'MM-DD-YYYY') PO_Creation_Date
+  , lines.line_num Line_Number
+  , line_status.MEANING Line_Status
+  , itm.item_number SKU
+  , itm.DESCRIPTION Item_Description
+  , loc.uom_code UOM
+  , loc.quantity Quantity
+  , loc.QUANTITY_RECEIVED RECEIVED_QUANTITY
+  , lines.unit_price Unit_Price
+  , TO_CHAR(loc.need_by_date,'MM-DD-YYYY') Requested_delivery_Date
+  , iop.organization_code Inventory
+  , bu_Prc.bu_name Procurement_BU
+  , bu_Req.bu_name Requisitioning_BU
+  -- ,version.change_order_status org
+  /*       ,
+  case
+  when
+  version.change_order_status IN ('PENDING APPROVAL'
+  , 'INCOMPLETE','PENDING ACKNOWLEDGMENT')
+  then
+  VERSION.CO_NUM
+  else
+  null
+  end  */
+  , VERSION.CO_NUM Change_order
+  , (
+    SELECT
+      full_name
+    FROM
+      per_person_names_f p
+    WHERE
+      p.person_id          = header.agent_id
+    AND p.name_type        = 'GLOBAL'
+    AND EFFECTIVE_END_DATE >= SYSDATE ) BUYER
+  /*    ,
+  CASE
+  WHEN
+  Version.CHANGE_ORDER_STATUS IN ('INCOMPLETE'
+  , 'PENDING APPROVAL')
+  THEN
+  Version.CHANGE_ORDER_DESC
+  ELSE
+  NULL
+  END  */
+  , Version.CHANGE_ORDER_DESC CHANGE_ORDER_DESC
+  , LineType.LINE_TYPE AS Line_Type
+  -- , SUBSTR(LOC.PROMISED_SHIP_DATE,1,10) PROMISED_SHIP_DATE
+  , TO_CHAR(LOC.PROMISED_DATE,'MM-DD-YYYY') PROMISED_DELIVERY_DATE
+  , TO_CHAR(LOC.REQUESTED_SHIP_DATE,'MM-DD-YYYY') REQUESTED_SHIP_DATE
+  , TO_CHAR(LOC.PROMISED_SHIP_DATE,'MM-DD-YYYY') PROMISED_SHIP_DATE
+  , (
+    select
+      list_name
+    from
+      per_person_names_f_v per
+      , PO_distributions_all PDA
+    where
+      Pda.deliver_to_person_id = per.person_id
+    and pda.line_location_id   = loc.line_location_id
+    and Rownum                 =1) Requestor
+  , PO_BIP_HELPER.get_supplier_contact_info(Header.VENDOR_CONTACT_ID,'EMAIL',null) Email
+  , (
+    SELECT
+      location_code
+    FROM
+      hr_locations_all hl
+    WHERE
+      hl.location_id = loc.ship_to_location_id ) SHIP_TO_LOCATION
+  , lines.attribute8 Inspection_Required
+  , lines.attribute3 Final_Customer_PO_No
+  , lines.attribute5 Comments
+  , PO_BIP_HELPER.get_shipping_method(CarrierPartyName.PARTY_NAME,ModeOfTransportLookupPEO.MEANING,ServiceLevelLookupPEO.MEANING) AS ShippingMethod
+  , (
+    SELECT DISTINCT
+      PRHA.CREATED_BY
+    FROM
+      POR_REQUISITION_HEADERS_ALL PRHA
+      , POR_REQUISITION_LINES_ALL PRLA
+    WHERE
+      1                            =1
+    AND PRHA.REQUISITION_HEADER_ID = PRLA.REQUISITION_HEADER_ID
+    AND LINES.PO_LINE_ID           = PRLA.PO_LINE_ID
+    AND ROWNUM                     = 1 ) PR_User_Name
+  , lines.attribute_number1 Shipment_Priority
+  , lines.attribute10 Final_Customer_SKU_No
+  , lines.attribute17 NPD_Legacy
+  , TO_CHAR(lines.attribute_date1,'MM-DD-YYYY') Inspection_Date
+  , TO_CHAR(lines.attribute_date2,'MM-DD-YYYY') SW_Start_Date
+  , TO_CHAR(lines.attribute_date3,'MM-DD-YYYY') SW_End_Date
+  , lines.PO_LINE_ID
+  , header.CURRENCY_CODE
+  , loc.line_location_id line_location_id
+  -- , ag.RECEIVED_QUANTITY
+  , ag.AGREEMENT
+  , ag.AGREED_PRICE
+  , header.FREIGHT_TERMS_LOOKUP_CODE FREIGHT_TERMS
+  -- , itm.ATTRIBUTE2 Product_Family
+  , MIPF.MASTER_ITEM_PRODUCT_FAMILY Product_Family
+  /* ,case
+  when
+  version.change_order_status IN ('PENDING APPROVAL'
+  , 'INCOMPLETE')
+  then
+  CASE
+  WHEN
+  header.document_status = 'OPEN' THEN CASE WHEN  version.change_order_status = 'INCOMPLETE' THEN NULL ELSE Version.CHANGE_ORDER_STATUS END
+  else
+  null
+  end else null end CHANGE_ORDER_STATUS1 */
+  /*
+  ,case
+  when
+  version.change_order_status IN ('PENDING APPROVAL'
+  , 'INCOMPLETE','PENDING ACKNOWLEDGMENT')
+  then
+  DECODE(header.document_status,'OPEN', version.change_order_status,DECODE (Version.CHANGE_ORDER_STATUS,'INCOMPLETE','',Version.CHANGE_ORDER_STATUS))
+  -- Version.CHANGE_ORDER_STATUS
+  else
+  null
+  end  */
+  , version.change_order_status CHANGE_ORDER_STATUS
+  -- , header.document_status
+FROM
+  po_headers_all header
+  , po_lines_all lines
+  , po_line_locations_all loc
+  , PO_distributions_all PDA
+  , poz_suppliers_v supplier
+  , poz_supplier_sites_all_m suppliersite
+  , fnd_lookup_values_vl line_status
+  , egp_system_items_vl itm
+  , inv_organization_definitions_v iop
+  , hr_organization_units_f_tl invorgnamepeo
+  , fun_fin_business_units_v bu_Prc
+  , fun_fin_business_units_v bu_Req
+  , PO_LINE_TYPES_VL LineType
+  , po_versions Version
+  , HZ_PARTIES CarrierPartyName
+  , WSH_CARRIERS Carrier
+  , FND_LOOKUPS ModeOfTransportLookupPEO
+  , FND_LOOKUPS ServiceLevelLookupPEO
+  , MASTER_ITEM_PRODUCT_FAMILY MIPF
+  , Agreement Ag
+WHERE
+  header.vendor_id                                                                         = supplier.vendor_id
+AND header.vendor_site_id                                                                  = suppliersite.vendor_site_id
+and Ag.PO_LINE_ID(+)                                                                       = lines.from_line_id
+AND header.po_header_id                                                                    = lines.po_header_id
+AND lines.line_status                                                                      = line_status.lookup_code(                             +)
+AND line_status.lookup_type(                                                     +)                                    = 'ORDER_LINE_STATUS'
+AND lines.item_id                                                                          = itm.inventory_item_id (+)
+AND lines.po_line_id                                                                       = loc.po_line_id
+AND loc.ship_to_organization_id                                                            = itm.organization_id (+)
+AND loc.ship_to_organization_id                                                            = iop.organization_id
+AND iop.organization_id                                                                    = invorgnamepeo.organization_id(+)
+AND invorgnamepeo.language(                                                             +) = 'US'
+AND LOC.prc_bu_id                                                                          = bu_Prc.bu_id
+AND LOC.prc_bu_id                                                                          = bu_Req.bu_id
+AND Lines.LINE_TYPE_ID                                                                     = LineType.LINE_TYPE_ID
+AND header.TYPE_LOOKUP_CODE                                                                = 'STANDARD'
+and loc.line_location_id= pda.line_location_id
+  -- AND     header.TYPE_LOOKUP_CODE    IN('BLANKET', 'CONTRACT','STANDARD')
+  -- AND     UPPER(line_status.MEANING)     = 'OPEN'
+AND itm.INVENTORY_ITEM_ID = MIPF.INVENTORY_ITEM_ID(+)
+  -- AND header.SEGMENT1                ='SN-003-100027'
+AND HEADER.PO_HEADER_ID = VERSION.PO_HEADER_ID
+  -- AND HEADER.CURRENT_VERSION_ID      = VERSION.VERSION_ID
+  -- AND     Version.CHANGE_ORDER_STATUS IN ('INCOMPLETE','PENDING APPROVAL')
+AND VERSION.CO_SEQUENCE =
+  (
+    SELECT
+      MAX(CO_SEQUENCE) CO_SEQUENCE
+    FROM
+      PO_VERSIONS POV
+    WHERE
+      POV.PO_HEADER_ID = VERSION.PO_HEADER_ID)
+AND (
+    Header.CARRIER_ID    = Carrier.CARRIER_ID(       +)
+  AND Carrier.CARRIER_ID = CarrierPartyName.PARTY_ID(+))
+AND (
+    Header.MODE_OF_TRANSPORT                                           = ModeOftransportLookupPEO.lookup_code(+)
+  AND ModeOftransportLookupPEO.lookup_type(                         +) = 'WSH_MODE_OF_TRANSPORT')
+AND (
+    Header.SERVICE_LEVEL                                        = ServiceLevelLookupPEO.lookup_code(+)
+  AND ServiceLevelLookupPEO.lookup_type(                     +) = 'WSH_SERVICE_LEVELS')
+AND (
+    (
+      TRUNC(Header.LAST_UPDATE_DATE) BETWEEN :P_FROM_DATE AND :P_TO_DATE )
+  OR (
+      TRUNC(lines.LAST_UPDATE_DATE) BETWEEN :P_FROM_DATE AND :P_TO_DATE )
+  OR (
+      TRUNC(LOC.LAST_UPDATE_DATE) BETWEEN :P_FROM_DATE AND :P_TO_DATE )
+  OR (
+      TRUNC(VERSION.LAST_UPDATE_DATE) BETWEEN :P_FROM_DATE AND :P_TO_DATE )
+  OR (
+      TRUNC(PDA.LAST_UPDATE_DATE) BETWEEN :P_FROM_DATE AND :P_TO_DATE ) )
+AND bu_Prc.bu_name= 'BU_SN_US_OPS'
+  -- AND UPPER(A.MEANING)            = 'OPEN'

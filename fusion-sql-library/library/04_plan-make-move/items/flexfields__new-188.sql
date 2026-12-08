@@ -1,0 +1,34 @@
+-- ============================================================
+-- REPORT  : Flexfields (items)
+-- MODULE  : 04_plan-make-move / items
+-- TABLES  : EGO_ITEM_EFF_B
+-- PARAMS  : 
+-- VERSION : Oracle Fusion (legacy library, validate in your pod)
+-- STATUS  : LEGACY
+-- SOURCE  : new 188.sql (last saved 2025-07-28)
+-- FAMILY  : none (single query)
+-- TAGS    : flexfields
+-- NOTE    : e-mails, pod hosts, passcodes and account literals were redacted in this copy
+-- ============================================================
+GTIN_N_Dim_dtls AS
+(
+  SELECT -- Union for Finished Goods  item class
+    e.inventory_item_id
+  , e.organization_id
+  , e.attribute_number1 sl_no
+  , e.attribute_char1   GTIN_No
+  , e.attribute_char2   pack_type
+  , e.attribute_char3   base_item
+  , e.category_code
+
+  FROM
+    EGO_ITEM_EFF_B e
+  WHERE
+    1                   =1
+    and e.category_code = 'MD_Finished_Goods'
+    and UPPER(e.context_code) IN ( 'MD_GTIN_DIMENSIONS')
+    AND implementation_date IS NOT NULL
+    -- AND organization_id               = :p_morg
+    AND acd_type = 'PROD'
+    AND SYSDATE BETWEEN version_start_date AND NVL(version_end_date, SYSDATE + 1)
+)

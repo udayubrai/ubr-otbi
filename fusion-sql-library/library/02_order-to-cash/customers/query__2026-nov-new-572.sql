@@ -1,0 +1,13 @@
+-- ============================================================
+-- REPORT  : Query (customers)
+-- MODULE  : 02_order-to-cash / customers
+-- TABLES  : HZ_CUST_ACCOUNTS
+-- PARAMS  : 
+-- VERSION : Oracle Fusion (legacy library, validate in your pod)
+-- STATUS  : LEGACY
+-- SOURCE  : 2026/Nov/new 572.sql (last saved 2026-11-25)
+-- FAMILY  : none (single query)
+-- TAGS    : query
+-- NOTE    : e-mails, pod hosts, passcodes and account literals were redacted in this copy
+-- ============================================================
+select * from hz_cust_accounts

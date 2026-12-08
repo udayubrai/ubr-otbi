@@ -1,0 +1,13 @@
+-- ============================================================
+-- REPORT  : Query (fragments-and-notes)
+-- MODULE  : 07_custom-and-unclassified / fragments-and-notes
+-- TABLES  : 
+-- PARAMS  : 
+-- VERSION : Oracle Fusion (legacy library, validate in your pod)
+-- STATUS  : LEGACY
+-- SOURCE  : 2026/new 318.sql (last saved 2026-11-13)
+-- FAMILY  : none (single query)
+-- TAGS    : query
+-- NOTE    : e-mails, pod hosts, passcodes and account literals were redacted in this copy
+-- ============================================================
+<?if:RETURN_TO_LOCATION=''?><?SHIP_ADDRESS?><?end if?><?if:RETURN_TO_LOCATION!=''?><?RETURN_TO_LOCATION?><?end if?>
